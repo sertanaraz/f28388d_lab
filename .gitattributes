@@ -1,0 +1,23 @@
+# Default: detect text files automatically, store and check out with LF.
+* text=auto eol=lf
+
+# C sources, headers and assembly: always LF (BARR-C 3.6).
+*.c     text eol=lf
+*.h     text eol=lf
+*.asm   text eol=lf
+
+# TI linker command files (.cmd): LF.
+# NOTE: In CCS, .cmd is a linker script, not a Windows batch file.
+*.cmd   text eol=lf
+
+# Scripts.
+*.sh    text eol=lf
+*.py    text eol=lf
+*.bat   text eol=crlf
+
+# Binary files: never convert.
+*.out   binary
+*.bin   binary
+*.pdf   binary
+*.png   binary
+*.jpg   binary
