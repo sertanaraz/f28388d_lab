@@ -1,0 +1,51 @@
+
+# CCS / Eclipse workspace data (personal, machine-specific).
+
+.metadata/
+
+RemoteSystemsTempFiles/
+
+dvt/
+
+
+
+# Per-project debug launch settings (personal).
+
+.launches/
+
+
+
+# Build output folders (one per build configuration).
+
+*/Debug/
+
+*/Release/
+
+
+*/CPU1_FLASH/
+
+
+*/CPU2_FLASH/
+
+
+*/CM_FLASH/
+
+
+
+# Build artifacts (in case they appear elsewhere).
+
+*.out
+
+*.obj
+
+*.o
+
+*.map
+
+*.pp
+
+*.d
+
+
+# CCS embedded browser cache (Resource Explorer).
+.jxbrowser.userdata/
