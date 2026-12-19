@@ -7,24 +7,31 @@ Code follows BARR-C:2018 and MISRA C. MISRA wins when the two conflict.
 
 | Path               | Content                                              |
 |--------------------|------------------------------------------------------|
-| f28388d_lab_cpu1/  | CCS project, CPU1 (C28x)                             |
-| f28388d_lab_cpu2/  | CCS project, CPU2 (C28x)                             |
-| f28388d_lab_cm/    | CCS project, CM (Cortex-M4)                          |
+| f28388d_lab_cpu1/  | CPU1 (C28x): sources, CMakeLists.txt, CCS project    |
+| f28388d_lab_cpu2/  | CPU2 (C28x): sources, CMakeLists.txt, CCS project    |
+| f28388d_lab_cm/    | CM (Cortex-M4): sources, CMakeLists.txt, CCS project |
+| CMakeLists.txt     | Top-level CMake file (settings shared by all cores)  |
+| CMakePresets.json  | Build presets: cpu1, cpu2, cm                        |
+| cmake/             | CMake toolchain files (TI C2000, TI ARM)             |
 | templates/         | module.h / module.c templates (BARR-C App. B, C)     |
-| tools/             | Setup script, formatter profile, Cppcheck, git hooks |
+| tools/             | Setup, build and check scripts, git hooks            |
 | docs/              | Deviations and vendor file changes                   |
 | .clang-format      | Formatting rules for our own code                    |
 
 ## Required tools (versions in use)
 
-- Code Composer Studio 12.8.1
+- Code Composer Studio 12.8.1 (editing and debugging)
   - TI C2000 compiler 22.6.3.LTS (CPU1, CPU2)
   - TI ARM compiler 20.2.7.LTS (CM)
 - C2000Ware 6.00.01.00 (driverlib is copied into each project; the
   installed C2000Ware is not used by the build)
+- CMake 3.25 or newer (3.31.5 in use) and Ninja (1.12.1 in use)
 - Git for Windows (Git Bash)
 - clang-format 19.1.7
 - Cppcheck 2.16.0 with the MISRA addon, and Python 3
+
+The compilers are expected at their CCS 12.8.1 location. If they are
+elsewhere, set TI_C2000_ROOT and TI_ARM_ROOT to the compiler folders.
 
 ## Setup on a new PC
 
@@ -46,14 +53,28 @@ Code follows BARR-C:2018 and MISRA C. MISRA wins when the two conflict.
    - C/C++ -> Code Style -> Formatter: Import
      tools/ccs_formatter_barr_c.xml and make "BARR-C" the active profile
 
+## Build
+
+The official build is CMake. Each core has its own build folder
+(build/cpu1, build/cpu2, build/cm):
+
+    cmake --preset cpu1           # configure (first time only)
+    cmake --build --preset cpu1   # build
+
+To build all three cores: tools/build_all.sh
+
+The program is `build/<core>/f28388d_lab_<core>/f28388d_lab_<core>.out`;
+load it with CCS for debugging. The CCS projects build the same program,
+but CMake is the reference: change build settings in CMakeLists.txt first
+and keep the CCS project in step.
+
 ## Daily use
 
-- Build: in CCS, build each project with its *_FLASH configuration.
 - Format a file: clang-format -i <file> (own code only, never device/).
   Inside CCS: Ctrl+A, then Ctrl+Shift+F.
 - Static analysis: tools/run_cppcheck.sh
-- Every commit runs the pre-commit hook (tab/CR, clang-format, Cppcheck).
-  Emergency bypass only: git commit --no-verify
+- Every commit runs the pre-commit hook: build of all three cores, tab/CR,
+  clang-format and Cppcheck. Emergency bypass only: git commit --no-verify
 - New module: copy templates/module.h and templates/module.c, then rename.
 
 ## Rules and exceptions
@@ -67,4 +88,7 @@ Code follows BARR-C:2018 and MISRA C. MISRA wins when the two conflict.
 - main is protected on GitHub: no direct pushes, no force pushes, no deletion.
 - Every change goes through a pull request from a separate branch.
 - A pull request can be merged only when the CI workflow (checks) passes.
-- The pre-commit hook runs the same checks locally before each commit.
+  CI runs the format and static analysis checks; it does not build yet
+  (the TI compilers are not installed on the CI server).
+- The pre-commit hook runs the build and the same checks locally before
+  each commit.

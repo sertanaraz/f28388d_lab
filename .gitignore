@@ -56,3 +56,5 @@ compile_commands.json
 
 # Cppcheck temporary files.
 cppcheck-addon-ctu-file-list
+# CMake build folders (cmake --preset ...).
+build/

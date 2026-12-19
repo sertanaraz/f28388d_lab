@@ -3,7 +3,8 @@
 # setup.sh - One-time setup after cloning. REQUIRED for every developer.
 #
 # Sets the Git options this repository needs, enables the pre-commit
-# hook and checks that the required tools are installed.
+# hook, checks that the required tools are installed and builds the
+# project once as a self-test.
 #
 # Usage: tools/setup.sh   (run from the repository root)
 
@@ -18,7 +19,7 @@ echo "  core.autocrlf  = $(git config --get core.autocrlf)"
 echo "  core.hooksPath = $(git config --get core.hooksPath)"
 
 echo "== Required tools =="
-for tool in clang-format cppcheck python; do
+for tool in cmake ninja clang-format cppcheck python; do
     if version="$("${tool}" --version 2> /dev/null)" && [ -n "${version}" ]; then
         echo "  OK       ${tool}: $(echo "${version}" | head -1)"
     else
@@ -26,11 +27,14 @@ for tool in clang-format cppcheck python; do
         ok=0
     fi
 done
-echo "  Versions in use: clang-format 19, Cppcheck 2.16."
+echo "  Versions in use: CMake 3.31, Ninja 1.12, clang-format 19, Cppcheck 2.16."
 echo "  Other versions may format or report differently."
 
 if [ "${ok}" -eq 1 ]; then
-    echo "== Self-test: tools/run_cppcheck.sh =="
+    echo "== Self-test: build and Cppcheck =="
+    if ! tools/build_all.sh; then
+        ok=0
+    fi
     if ! tools/run_cppcheck.sh; then
         ok=0
     fi

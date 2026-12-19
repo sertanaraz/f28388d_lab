@@ -1,42 +1,46 @@
 #!/usr/bin/env bash
 #
-# pre-commit - Checks staged C files before each commit.
+# pre-commit - Checks before each commit.
 #
-#   1. No control characters (tab, CR) in our own .c/.h files (BARR-C 3.5, 3.6)
-#   2. clang-format compliance of our own .c/.h files
-#   3. Cppcheck + MISRA C addon for all three cores (tools/run_cppcheck.sh)
+#   1. Build all three cores with CMake (tools/build_all.sh)
+#   2. No control characters (tab, CR) in our own .c/.h files (BARR-C 3.5, 3.6)
+#   3. clang-format compliance of our own .c/.h files
+#   4. Cppcheck + MISRA C addon for all three cores (tools/run_cppcheck.sh)
 #
+# The build always runs; checks 2-4 run when C files are staged.
 # Vendor files (device/ and startup_cm.c) are skipped.
-# Enable once per clone:  git config core.hooksPath tools/git-hooks
+# Enable once per clone:  tools/setup.sh
 # Bypass in an emergency: git commit --no-verify
 
 set -u
 
 fail=0
 
+if ! tools/build_all.sh; then
+    fail=1
+fi
+
 mapfile -t files < <(git diff --cached --name-only --diff-filter=ACMR | grep -E "[.](c|h)$" | grep -v "/device/" | grep -v "startup_cm[.]c$")
 
 echo "pre-commit: ${#files[@]} staged C file(s) to check."
 
-if [ "${#files[@]}" -eq 0 ]; then
-    exit 0
-fi
+if [ "${#files[@]}" -gt 0 ]; then
+    for f in "${files[@]}"; do
+        if git show ":${f}" | grep -q "[[:cntrl:]]"; then
+            echo "FAIL (tab or CR): ${f}"
+            git show ":${f}" | grep -n "[[:cntrl:]]" | head -5
+            fail=1
+        fi
+        if ! git show ":${f}" | clang-format --dry-run --Werror --assume-filename="${f}" > /dev/null 2>&1; then
+            echo "FAIL (clang-format): ${f}"
+            echo "     Fix with: clang-format -i ${f}"
+            fail=1
+        fi
+    done
 
-for f in "${files[@]}"; do
-    if git show ":${f}" | grep -q "[[:cntrl:]]"; then
-        echo "FAIL (tab or CR): ${f}"
-        git show ":${f}" | grep -n "[[:cntrl:]]" | head -5
+    if ! tools/run_cppcheck.sh; then
         fail=1
     fi
-    if ! git show ":${f}" | clang-format --dry-run --Werror --assume-filename="${f}" > /dev/null 2>&1; then
-        echo "FAIL (clang-format): ${f}"
-        echo "     Fix with: clang-format -i ${f}"
-        fail=1
-    fi
-done
-
-if ! tools/run_cppcheck.sh; then
-    fail=1
 fi
 
 if [ "${fail}" -ne 0 ]; then
