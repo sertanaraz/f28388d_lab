@@ -26,8 +26,7 @@
  *
  * @return None.
  */
-void
-module_init (void)
+void module_init (void)
 {
 }
 

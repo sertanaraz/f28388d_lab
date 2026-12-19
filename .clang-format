@@ -24,8 +24,8 @@ AllowShortCaseLabelsOnASingleLine: false
 # switch: case labels indented inside switch (BARR-C 3.4, 8.3).
 IndentCaseLabels: true
 
-# Function definitions: return type on its own line (template decision).
-BreakAfterReturnType: AllDefinitions
+# Return type on the same line as the function name (project decision).
+BreakAfterReturnType: Automatic
 
 # Space before '(' after keywords and in function definitions only,
 # not in prototypes or calls (BARR-C 3.1(j), Appendix D).
