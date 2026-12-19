@@ -53,3 +53,6 @@ dvt/
 # Editor tooling files with machine-specific paths.
 .clangd
 compile_commands.json
+
+# Cppcheck temporary files.
+cppcheck-addon-ctu-file-list
