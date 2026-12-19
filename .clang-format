@@ -1,0 +1,57 @@
+# clang-format configuration (BARR-C:2018).
+# Applies to our own code only; vendor files under device/ are excluded.
+---
+Language: Cpp
+BasedOnStyle: LLVM
+
+# Indentation: 4 spaces, never tabs (BARR-C 3.4, 3.5).
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ContinuationIndentWidth: 8
+
+# Maximum line width (BARR-C 1.2).
+ColumnLimit: 80
+
+# Braces on their own lines; no one-line blocks (BARR-C 1.3).
+BreakBeforeBraces: Allman
+AllowShortBlocksOnASingleLine: Never
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: false
+
+# switch: case labels indented inside switch (BARR-C 3.4, 8.3).
+IndentCaseLabels: true
+
+# Function definitions: return type on its own line (template decision).
+BreakAfterReturnType: AllDefinitions
+
+# Space before '(' after keywords and in function definitions only,
+# not in prototypes or calls (BARR-C 3.1(j), Appendix D).
+SpaceBeforeParens: Custom
+SpaceBeforeParensOptions:
+  AfterControlStatements: true
+  AfterFunctionDefinitionName: true
+  AfterFunctionDeclarationName: false
+
+# Pointer declarations: 'uint8_t * p_buffer' (Appendix D).
+PointerAlignment: Middle
+DerivePointerAlignment: false
+
+# Preprocessor directives: no indentation, all start in column 1.
+IndentPPDirectives: None
+
+# Keep include order as written: own header first (template decision).
+SortIncludes: Never
+
+# Do not rewrap Doxygen comments.
+ReflowComments: false
+
+# Always end files with a newline (BARR-C 3.6).
+InsertNewlineAtEOF: true
+MaxEmptyLinesToKeep: 2
+
+# DEVIATION (BARR-C 8.3(a)): clang-format cannot align 'break' with 'case'.
+#   'break' is indented with the case body. A missing 'break' is caught
+#   by Cppcheck (MISRA C 16.3) instead. See docs/deviations.md.
