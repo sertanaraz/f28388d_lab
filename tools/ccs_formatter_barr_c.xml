@@ -157,7 +157,7 @@
         <setting id="org.eclipse.cdt.core.formatter.insert_space_after_colon_in_case" value="insert"/>
         <setting id="org.eclipse.cdt.core.formatter.insert_space_after_comma_in_base_types" value="insert"/>
         <setting id="org.eclipse.cdt.core.formatter.insert_space_before_assignment_operator" value="insert"/>
-        <setting id="org.eclipse.cdt.core.formatter.indent_breaks_compare_to_cases" value="false"/>
+        <setting id="org.eclipse.cdt.core.formatter.indent_breaks_compare_to_cases" value="true"/>
         <setting id="org.eclipse.cdt.core.formatter.indent_label_compare_to_statements" value="true"/>
         <setting id="org.eclipse.cdt.core.formatter.insert_space_before_comma_in_array_initializer" value="do not insert"/>
         <setting id="org.eclipse.cdt.core.formatter.indent_switchstatements_compare_to_cases" value="true"/>
