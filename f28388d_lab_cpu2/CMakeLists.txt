@@ -1,0 +1,41 @@
+# CPU2 (C28x) firmware. The options are the same as in the CCS project
+# (CPU2_FLASH configuration). Processor options are in the toolchain file.
+
+set(TARGET f28388d_lab_cpu2)
+
+add_executable(${TARGET}
+    cpu2_main.c
+    device/device.c
+    device/f2838x_codestartbranch.asm
+)
+set_target_properties(${TARGET} PROPERTIES SUFFIX ".out")
+
+target_include_directories(${TARGET} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/device
+    ${CMAKE_CURRENT_SOURCE_DIR}/device/driverlib
+)
+
+target_compile_definitions(${TARGET} PRIVATE CPU2)
+
+# The entry point is code_start, not _c_int00: suppress diagnostic 10063.
+target_compile_options(${TARGET} PRIVATE --diag_suppress=10063)
+
+# Linker options (CCS: C2000 Linker).
+target_link_options(${TARGET} PRIVATE
+    --heap_size=0x200
+    --stack_size=0x100
+    --warn_sections
+    --reread_libs
+    --rom_model
+    --entry_point=code_start
+    --diag_suppress=10063
+    --search_path=${TI_C2000_ROOT}/lib
+)
+
+# Linker command file, driverlib (project copy) and the C runtime library.
+target_link_libraries(${TARGET} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/2838x_FLASH_lnk_cpu2.cmd
+    ${CMAKE_CURRENT_SOURCE_DIR}/device/driverlib/ccs/Debug/driverlib.lib
+    ${TI_C2000_ROOT}/lib/libc.a
+)
