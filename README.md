@@ -61,3 +61,10 @@ Code follows BARR-C:2018 and MISRA C. MISRA wins when the two conflict.
 - Deviations from BARR-C / MISRA: docs/deviations.md
 - Vendor files (device/, startup_cm.c) are not reformatted.
   Changes made to them: docs/vendor_changes.md
+
+## Enforcement
+
+- main is protected on GitHub: no direct pushes, no force pushes, no deletion.
+- Every change goes through a pull request from a separate branch.
+- A pull request can be merged only when the CI workflow (checks) passes.
+- The pre-commit hook runs the same checks locally before each commit.
