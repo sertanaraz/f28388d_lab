@@ -49,3 +49,7 @@ dvt/
 
 # CCS embedded browser cache (Resource Explorer).
 .jxbrowser.userdata/
+
+# Editor tooling files with machine-specific paths.
+.clangd
+compile_commands.json
