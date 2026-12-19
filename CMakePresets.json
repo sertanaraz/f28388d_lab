@@ -1,0 +1,38 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "cpu1",
+      "displayName": "CPU1 (C28x)",
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-ti-c2000.cmake",
+      "cacheVariables": { "CORE": "cpu1" }
+    },
+    {
+      "name": "cpu2",
+      "displayName": "CPU2 (C28x)",
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-ti-c2000.cmake",
+      "cacheVariables": { "CORE": "cpu2" }
+    },
+    {
+      "name": "cm",
+      "displayName": "CM (Cortex-M4)",
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-ti-arm.cmake",
+      "cacheVariables": { "CORE": "cm" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "cpu1", "configurePreset": "cpu1" },
+    { "name": "cpu2", "configurePreset": "cpu2" },
+    { "name": "cm", "configurePreset": "cm" }
+  ]
+}
