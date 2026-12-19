@@ -1,9 +1,9 @@
-# CI checks: the same checks as the pre-commit hook, on every push and
-# pull request. Tool versions are pinned to the versions in README.md.
+# CI checks: the same checks as the pre-commit hook, on pull requests
+# and on pushes to main. Tool versions are pinned to the versions in README.md.
 name: checks
 
 on:
-  push:
+  push: { branches: [main] }
   pull_request:
 
 jobs:
