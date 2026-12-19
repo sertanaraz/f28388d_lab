@@ -2104,7 +2104,7 @@ extern void Ethernet_setDMARxQueueMode(uint32_t base,
 //! \return None
 //************************************************************************
 
-extern interrupt void Ethernet_transmitISR(void);
+extern __interrupt void Ethernet_transmitISR(void);
 
 
 //************************************************************************
@@ -2118,7 +2118,7 @@ extern interrupt void Ethernet_transmitISR(void);
 //! calls Ethernet_removePacketsFromRxQueue to implement the same
 //! \return None
 //***********************************************************************
-extern interrupt void Ethernet_receiveISR(void);
+extern __interrupt void Ethernet_receiveISR(void);
 
 //************************************************************************
 //! Ethernet_genericISR()
@@ -2126,7 +2126,7 @@ extern interrupt void Ethernet_receiveISR(void);
 //! \return None
 //***********************************************************************
 
-extern interrupt void Ethernet_genericISR(void);
+extern __interrupt void Ethernet_genericISR(void);
 //
 //Application specific Callback functions
 //

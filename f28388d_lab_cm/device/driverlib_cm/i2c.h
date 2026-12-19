@@ -355,14 +355,17 @@ typedef enum
 //
 //*****************************************************************************
 
-typedef enum
-{
-    I2C_FIFO_CFG_RX_MASTER          = 0x00000000U, //!< RX Master
-    I2C_FIFO_CFG_RX_SLAVE           = 0x80000000U, //!< RX slave
-    I2C_FIFO_CFG_RX_MASTER_DMA      = 0x20000000U, //!< RX Master DMA
-    I2C_FIFO_CFG_RX_SLAVE_DMA       = 0xa0000000U  //!< RX slave DMA
+//
+// NOTE: Changed for strict ANSI (C99) mode. The original enum used values
+//       above INT_MAX (0x80000000U, 0xA0000000U), which C99 does not allow
+//       for enumeration constants. Same values, same 32-bit size.
+//
+typedef uint32_t I2C_RxFIFOCfg;
 
-} I2C_RxFIFOCfg;
+#define I2C_FIFO_CFG_RX_MASTER      0x00000000U //!< RX Master
+#define I2C_FIFO_CFG_RX_SLAVE       0x80000000U //!< RX slave
+#define I2C_FIFO_CFG_RX_MASTER_DMA  0x20000000U //!< RX Master DMA
+#define I2C_FIFO_CFG_RX_SLAVE_DMA   0xA0000000U //!< RX slave DMA
 
 typedef enum
 {
