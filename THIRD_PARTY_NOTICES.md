@@ -6,7 +6,6 @@ The following files come from TI C2000Ware and are covered by the license below:
 
 - f28388d_lab_cpu1/device/, f28388d_lab_cpu2/device/ and f28388d_lab_cm/device/: driverlib sources, headers and the precompiled driverlib.lib / driverlib_cm.lib
 - f28388d_lab_cm/startup_cm.c
-- The license header at the top of cpu1_main.c, cpu2_main.c and cm_main.c (from the C2000Ware empty project templates)
 
 Some of these files are changed for this project; see docs/vendor_changes.md.
 
