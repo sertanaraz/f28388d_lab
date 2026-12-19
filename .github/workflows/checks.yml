@@ -1,0 +1,65 @@
+# CI checks: the same checks as the pre-commit hook, on every push and
+# pull request. Tool versions are pinned to the versions in README.md.
+name: checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    env:
+      CPPCHECK_VERSION: "2.16.0"
+      CLANG_FORMAT_VERSION: "19.1.7"
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install clang-format
+        run: pip install "clang-format==${CLANG_FORMAT_VERSION}"
+
+      - name: Cache Cppcheck build
+        id: cache-cppcheck
+        uses: actions/cache@v4
+        with:
+          path: ~/cppcheck
+          key: cppcheck-${{ env.CPPCHECK_VERSION }}-ubuntu-24.04
+
+      - name: Build Cppcheck
+        if: steps.cache-cppcheck.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL -o cppcheck.tar.gz "https://github.com/danmar/cppcheck/archive/refs/tags/${CPPCHECK_VERSION}.tar.gz"
+          tar -xzf cppcheck.tar.gz
+          cmake -S "cppcheck-${CPPCHECK_VERSION}" -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="${HOME}/cppcheck"
+          cmake --build build -j 4
+          cmake --install build
+
+      - name: Add Cppcheck to PATH
+        run: echo "${HOME}/cppcheck/bin" >> "${GITHUB_PATH}"
+
+      - name: Show tool versions
+        run: |
+          clang-format --version
+          cppcheck --version
+          python3 --version
+
+      - name: No tabs or CR in our own C files
+        run: |
+          files=$(git ls-files "*.c" "*.h" | grep -v "/device/" | grep -v "startup_cm[.]c$")
+          if grep -n "[[:cntrl:]]" ${files}; then
+            echo "FAIL: tab or CR found"
+            exit 1
+          fi
+
+      - name: clang-format check
+        run: |
+          git ls-files "*.c" "*.h" | grep -v "/device/" | grep -v "startup_cm[.]c$" | xargs clang-format --dry-run --Werror
+
+      - name: Cppcheck + MISRA
+        run: tools/run_cppcheck.sh
