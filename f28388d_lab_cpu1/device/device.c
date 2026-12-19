@@ -497,7 +497,7 @@ bool Device_verifyXTAL(float freq)
     //
     // Insert atleast 5 cycles delay after enabling the peripheral clock
     //
-    asm(" RPT #5 || NOP");
+    __asm(" RPT #5 || NOP");
 
     //
     // Configures XTAL as CLKSRC0 and INTOSC2 as CLKSRC1
