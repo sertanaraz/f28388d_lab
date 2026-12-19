@@ -79,14 +79,14 @@ extern "C"
 // register.
 // Delay = 300 NOPs
 //
-#define SYSCTL_CLKSRCCTL_DELAY  asm(" RPT #250 || NOP \n RPT #50 || NOP")
+#define SYSCTL_CLKSRCCTL_DELAY  __asm(" RPT #250 || NOP \n RPT #50 || NOP")
 
 //
 // Macro used for adding delay between 2 consecutive writes to memory mapped 
 // register in System control
 // Total delay = 3 * (DEVICE_SYSCLK_FREQ / INTOSC1 Freq) + 9
 //
-#define SYSCTL_REGWRITE_DELAY  asm(" RPT #69 || NOP")
+#define SYSCTL_REGWRITE_DELAY  __asm(" RPT #69 || NOP")
 
 //*****************************************************************************
 //
@@ -155,7 +155,7 @@ extern "C"
 #define SYSCTL_BOOT_ROM_POR       0x8000U
 #define SYSCTL_BOOT_ROM_XRS       0x4000U
 
-#define SYSCTL_DEVICECAL_CONTEXT_SAVE asm(" PUSH ACC  \n\
+#define SYSCTL_DEVICECAL_CONTEXT_SAVE __asm(" PUSH ACC  \n\
                                             PUSH DP   \n\
                                             PUSH XAR0 \n\
                                             PUSH XAR2 \n\
@@ -164,7 +164,7 @@ extern "C"
                                             PUSH XAR5 \n\
                                            ")
 
-#define SYSCTL_DEVICECAL_CONTEXT_RESTORE  asm(" POP XAR5 \n\
+#define SYSCTL_DEVICECAL_CONTEXT_RESTORE  __asm(" POP XAR5 \n\
                                                 POP XAR4 \n\
                                                 POP XAR3 \n\
                                                 POP XAR2 \n\
@@ -1604,7 +1604,7 @@ SysCtl_resetPeripheral(SysCtl_PeripheralSOFTPRES peripheral)
 //! peripheral clock and accessing the peripheral registers. The delay should be
 //! added by the user if the peripheral is accessed immediately after this
 //! function call.
-//! Use asm(" RPT #5 || NOP"); to add 5 cycle delay post this function call.
+//! Use __asm(" RPT #5 || NOP"); to add 5 cycle delay post this function call.
 //!
 //! \return None.
 //
