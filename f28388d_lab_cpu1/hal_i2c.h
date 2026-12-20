@@ -11,6 +11,8 @@
 
 #include <stdint.h>
 
+#include "hal_timer.h"
+
 /* Public constants. */
 
 /* Public types. */
@@ -47,8 +49,16 @@ typedef enum
 /** @brief Channel settings passed to hal_i2c_init(). */
 typedef struct
 {
-    hal_i2c_addr_mode_t addr_mode; /**< 7-bit or 10-bit target address. */
-    uint32_t bitrate_hz;           /**< SCL frequency in Hz, 1 to 400000. */
+    hal_i2c_addr_mode_t addr_mode;     /**< 7-bit or 10-bit target address. */
+    uint32_t bitrate_hz;               /**< SCL frequency in Hz, 1 to 400000. */
+    hal_timer_channel_t timer_channel; /**< Timer channel for timeouts; it
+                                            must be initialized first and not
+                                            be re-initialized while this I2C
+                                            channel is in use. */
+    uint32_t timeout_us;               /**< Longest wait for each step of a
+                                            transfer (room in the TX FIFO, a
+                                            received byte, the STOP), in
+                                            microseconds; 1 or more. */
 } hal_i2c_config_t;
 
 /* Public function prototypes. */
@@ -57,10 +67,11 @@ typedef struct
  * @brief Initialize an I2C channel as a controller (blocking, polling).
  *
  * @param[in] channel   I2C channel. Which channels exist depends on the port.
- * @param[in] p_config  Bit rate (1 to 400000 Hz) and address mode.
+ * @param[in] p_config  Bit rate, address mode, timer channel and timeout.
  *
- * @return HAL_I2C_OK on success, HAL_I2C_ERR_PARAM if a parameter is
- *         invalid (the hardware is then not touched).
+ * @return HAL_I2C_OK on success; HAL_I2C_ERR_PARAM if a parameter is
+ *         invalid or the timer channel is not initialized (the hardware is
+ *         then not touched).
  */
 hal_i2c_status_t hal_i2c_init(hal_i2c_channel_t channel,
                               const hal_i2c_config_t * p_config);
@@ -84,7 +95,8 @@ hal_i2c_status_t hal_i2c_init(hal_i2c_channel_t channel,
  *         HAL_I2C_ERR_BUSY if the bus is in use (nothing sent);
  *         HAL_I2C_ERR_NACK if the target did not acknowledge;
  *         HAL_I2C_ERR_ARB_LOST if another controller won the bus;
- *         HAL_I2C_ERR_TIMEOUT if the transfer did not finish in time.
+ *         HAL_I2C_ERR_TIMEOUT if one step of the transfer took longer than
+ *         timeout_us (see hal_i2c_config_t).
  */
 hal_i2c_status_t hal_i2c_write(hal_i2c_channel_t channel, uint16_t target_addr,
                                const uint_least8_t * p_data, uint16_t length);

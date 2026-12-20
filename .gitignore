@@ -58,3 +58,4 @@ compile_commands.json
 cppcheck-addon-ctu-file-list
 # CMake build folders (cmake --preset ...).
 build/
+/n# Cppcheck dump files left by an interrupted run./n*.dump/n

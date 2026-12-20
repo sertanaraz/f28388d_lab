@@ -26,7 +26,10 @@ int main (void)
 {
     hal_i2c_status_t channel_status;
     const hal_i2c_config_t my_i2c = {.addr_mode = HAL_I2C_ADDR_7BIT,
-                                     .bitrate_hz = 100000U};
+                                     .bitrate_hz = 100000U,
+                                     .timer_channel = HAL_TIMER_1,
+                                     .timeout_us = 10000U};
+
     /* TODO: test only; remove when the LCD driver is added. */
     const uint_least8_t test_data[TEST_DATA_LENGTH] = {1U, 2U, 3U, 4U, 5U,
                                                        6U, 7U, 8U, 9U, 10U};

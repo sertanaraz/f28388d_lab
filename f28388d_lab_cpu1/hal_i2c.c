@@ -25,22 +25,30 @@
 /* Highest supported SCL frequency (fast mode), in Hz. */
 #define HAL_I2C_MAX_FREQ 400000U
 
-/* TODO: replace with a time-based timeout (CPU timer). */
-#define HAL_I2C_TIMEOUT_LOOPS 100000U
-
 /* Highest target address for each address mode. */
 #define HAL_I2C_MAX_ADDR_7BITS_MODE 0x7FU
 #define HAL_I2C_MAX_ADDR_10BITS_MODE 0x3FFU
+
+/* Longest timeout in ticks: hal_timer elapsed values must exceed it. */
+#define HAL_I2C_MAX_TIMEOUT_TICKS 0xFFFFFFFEU
 
 /* Base address of each channel, indexed by hal_i2c_channel_t. */
 static const uint32_t g_i2c_base[HAL_I2C_C28X_COUNT] = {I2CA_BASE, I2CB_BASE};
 
 /* Private types. */
 
-/* Private data (file-scope variables use the g_ prefix). */
+/* Run-time settings of one channel, set by hal_i2c_init(). */
+typedef struct
+{
+    hal_i2c_addr_mode_t addr_mode;
+    hal_timer_channel_t timer_channel;
+    uint32_t timeout_ticks; /* timeout_us converted to timer ticks */
+} hal_i2c_state_t;
 
-/* Address mode of each channel, set by hal_i2c_init(). */
-static hal_i2c_addr_mode_t g_i2c_addr_mode[HAL_I2C_C28X_COUNT];
+/* Private data (file-scope variables use the g_<module>_ prefix). */
+
+/* Settings of each channel, set by hal_i2c_init(). */
+static hal_i2c_state_t g_i2c_state[HAL_I2C_C28X_COUNT];
 
 /* Private function prototypes (static). */
 
@@ -48,9 +56,11 @@ static hal_i2c_status_t hal_i2c_get_error(uint32_t base);
 
 static void hal_i2c_recover(uint32_t base, hal_i2c_status_t error);
 
-static hal_i2c_status_t hal_i2c_wait_tx_space(uint32_t base);
+static hal_i2c_status_t hal_i2c_wait_tx_space(uint32_t base,
+                                              const hal_i2c_state_t * p_state);
 
-static hal_i2c_status_t hal_i2c_wait_stop(uint32_t base);
+static hal_i2c_status_t hal_i2c_wait_stop(uint32_t base,
+                                          const hal_i2c_state_t * p_state);
 
 static hal_i2c_status_t hal_i2c_check_transfer(hal_i2c_channel_t channel,
                                                uint16_t target_addr,
@@ -60,9 +70,16 @@ static hal_i2c_status_t hal_i2c_check_transfer(hal_i2c_channel_t channel,
 static void hal_i2c_start(uint32_t base, uint16_t target_addr, uint16_t length,
                           uint16_t mode, bool send_stop);
 
-static hal_i2c_status_t hal_i2c_wait_rx_data(uint32_t base);
+static hal_i2c_status_t hal_i2c_wait_rx_data(uint32_t base,
+                                             const hal_i2c_state_t * p_state);
 
-static hal_i2c_status_t hal_i2c_wait_ready(uint32_t base);
+static hal_i2c_status_t hal_i2c_wait_ready(uint32_t base,
+                                           const hal_i2c_state_t * p_state);
+
+static hal_i2c_status_t hal_i2c_time_start(const hal_i2c_state_t * p_state,
+                                           uint32_t * p_start);
+
+static bool hal_i2c_time_is_up(const hal_i2c_state_t * p_state, uint32_t start);
 
 /* Public functions. */
 
@@ -72,15 +89,47 @@ hal_i2c_status_t hal_i2c_init (hal_i2c_channel_t channel,
 {
     hal_i2c_status_t result = HAL_I2C_OK;
     I2C_AddressMode addr_mode = I2C_ADDR_MODE_7BITS;
+    uint32_t tick_us = 0U;
+    uint32_t timeout_ticks = 0U;
 
     /* NULL first: the checks after it dereference p_config. */
     if ((NULL == p_config) || (0U == p_config->bitrate_hz) ||
         (p_config->bitrate_hz > HAL_I2C_MAX_FREQ) ||
         ((uint32_t)channel >= HAL_I2C_C28X_COUNT) ||
         ((HAL_I2C_ADDR_10BIT != p_config->addr_mode) &&
-         (HAL_I2C_ADDR_7BIT != p_config->addr_mode)))
+         (HAL_I2C_ADDR_7BIT != p_config->addr_mode)) ||
+        (0U == p_config->timeout_us))
     {
         result = HAL_I2C_ERR_PARAM;
+    }
+
+    /* The timer channel must already work: this also checks that the
+     * timer was initialized before the I2C channel. */
+    if (HAL_I2C_OK == result)
+    {
+        const hal_timer_status_t timer_status =
+                hal_timer_get_tick_us(p_config->timer_channel, &tick_us);
+
+        if (HAL_TIMER_OK != timer_status)
+        {
+            result = HAL_I2C_ERR_PARAM;
+        }
+    }
+
+    /* Round up, so the wait is never shorter than timeout_us. */
+    if (HAL_I2C_OK == result)
+    {
+        timeout_ticks = p_config->timeout_us / tick_us;
+
+        if (0U != (p_config->timeout_us % tick_us))
+        {
+            timeout_ticks++;
+        }
+
+        if (timeout_ticks > HAL_I2C_MAX_TIMEOUT_TICKS)
+        {
+            result = HAL_I2C_ERR_PARAM;
+        }
     }
 
     if (HAL_I2C_OK == result)
@@ -110,7 +159,9 @@ hal_i2c_status_t hal_i2c_init (hal_i2c_channel_t channel,
         I2C_enableFIFO(g_i2c_base[channel]);
         I2C_enableModule(g_i2c_base[channel]);
 
-        g_i2c_addr_mode[channel] = p_config->addr_mode;
+        g_i2c_state[channel].addr_mode = p_config->addr_mode;
+        g_i2c_state[channel].timer_channel = p_config->timer_channel;
+        g_i2c_state[channel].timeout_ticks = timeout_ticks;
     }
 
     return result;
@@ -143,7 +194,7 @@ hal_i2c_status_t hal_i2c_write (hal_i2c_channel_t channel, uint16_t target_addr,
 
     while ((HAL_I2C_OK == result) && (index < length))
     {
-        result = hal_i2c_wait_tx_space(base);
+        result = hal_i2c_wait_tx_space(base, &g_i2c_state[channel]);
 
         if (HAL_I2C_OK == result)
         {
@@ -154,7 +205,7 @@ hal_i2c_status_t hal_i2c_write (hal_i2c_channel_t channel, uint16_t target_addr,
 
     if (HAL_I2C_OK == result)
     {
-        result = hal_i2c_wait_stop(base);
+        result = hal_i2c_wait_stop(base, &g_i2c_state[channel]);
     }
 
     if ((started) && (HAL_I2C_OK != result))
@@ -192,7 +243,7 @@ hal_i2c_status_t hal_i2c_read (hal_i2c_channel_t channel, uint16_t target_addr,
 
     while ((HAL_I2C_OK == result) && (index < length))
     {
-        result = hal_i2c_wait_rx_data(base);
+        result = hal_i2c_wait_rx_data(base, &g_i2c_state[channel]);
 
         if (HAL_I2C_OK == result)
         {
@@ -203,7 +254,7 @@ hal_i2c_status_t hal_i2c_read (hal_i2c_channel_t channel, uint16_t target_addr,
 
     if (HAL_I2C_OK == result)
     {
-        result = hal_i2c_wait_stop(base);
+        result = hal_i2c_wait_stop(base, &g_i2c_state[channel]);
     }
 
     if ((started) && (HAL_I2C_OK != result))
@@ -244,7 +295,7 @@ hal_i2c_status_t hal_i2c_write_read (hal_i2c_channel_t channel,
 
     while ((HAL_I2C_OK == result) && (index < tx_length))
     {
-        result = hal_i2c_wait_tx_space(base);
+        result = hal_i2c_wait_tx_space(base, &g_i2c_state[channel]);
 
         if (HAL_I2C_OK == result)
         {
@@ -255,7 +306,7 @@ hal_i2c_status_t hal_i2c_write_read (hal_i2c_channel_t channel,
 
     if (HAL_I2C_OK == result)
     {
-        result = hal_i2c_wait_ready(base);
+        result = hal_i2c_wait_ready(base, &g_i2c_state[channel]);
     }
 
     if (HAL_I2C_OK == result)
@@ -267,7 +318,7 @@ hal_i2c_status_t hal_i2c_write_read (hal_i2c_channel_t channel,
 
     while ((HAL_I2C_OK == result) && (index < rx_length))
     {
-        result = hal_i2c_wait_rx_data(base);
+        result = hal_i2c_wait_rx_data(base, &g_i2c_state[channel]);
 
         if (HAL_I2C_OK == result)
         {
@@ -278,7 +329,7 @@ hal_i2c_status_t hal_i2c_write_read (hal_i2c_channel_t channel,
 
     if (HAL_I2C_OK == result)
     {
-        result = hal_i2c_wait_stop(base);
+        result = hal_i2c_wait_stop(base, &g_i2c_state[channel]);
     }
 
     if ((started) && (HAL_I2C_OK != result))
@@ -351,17 +402,20 @@ static void hal_i2c_recover (uint32_t base, hal_i2c_status_t error)
 /**
  * @brief Wait until the TX FIFO has room for at least one byte.
  *
- * @param[in] base  I2C module base address (from g_i2c_base).
+ * @param[in] base     I2C module base address (from g_i2c_base).
+ * @param[in] p_state  Channel settings (from g_i2c_state); not NULL.
  *
  * @return HAL_I2C_OK when there is room; HAL_I2C_ERR_NACK or
  *         HAL_I2C_ERR_ARB_LOST if a bus error occurs while waiting;
- *         HAL_I2C_ERR_TIMEOUT after HAL_I2C_TIMEOUT_LOOPS checks.
+ *         HAL_I2C_ERR_TIMEOUT after the channel timeout.
  */
-static hal_i2c_status_t hal_i2c_wait_tx_space (uint32_t base)
+static hal_i2c_status_t hal_i2c_wait_tx_space (uint32_t base,
+                                               const hal_i2c_state_t * p_state)
 {
-    hal_i2c_status_t result = HAL_I2C_OK;
-    uint32_t loops = 0U;
     bool has_space = false;
+    uint32_t start = 0U;
+    hal_i2c_status_t result = hal_i2c_time_start(p_state, &start);
+
 
     while ((HAL_I2C_OK == result) && (!has_space))
     {
@@ -372,14 +426,13 @@ static hal_i2c_status_t hal_i2c_wait_tx_space (uint32_t base)
             {
                 has_space = true;
             }
+            else if (hal_i2c_time_is_up(p_state, start))
+            {
+                result = HAL_I2C_ERR_TIMEOUT;
+            }
             else
             {
-                loops++;
-
-                if (loops >= HAL_I2C_TIMEOUT_LOOPS)
-                {
-                    result = HAL_I2C_ERR_TIMEOUT;
-                }
+                /* Not yet: keep waiting. */
             }
         }
     }
@@ -391,18 +444,21 @@ static hal_i2c_status_t hal_i2c_wait_tx_space (uint32_t base)
  * @brief Wait until the module has generated the STOP condition that
  *        ends the transfer, then clear the STOP flag.
  *
- * @param[in] base  I2C module base address (from g_i2c_base).
+ * @param[in] base     I2C module base address (from g_i2c_base).
+ * @param[in] p_state  Channel settings (from g_i2c_state); not NULL.
  *
  * @return HAL_I2C_OK after the STOP; HAL_I2C_ERR_NACK or
  *         HAL_I2C_ERR_ARB_LOST if a bus error occurs while waiting (no STOP
- *         follows a NACK on this module); HAL_I2C_ERR_TIMEOUT after
- *         HAL_I2C_TIMEOUT_LOOPS checks.
+ *         follows a NACK on this module); HAL_I2C_ERR_TIMEOUT after the
+ *         channel timeout.
  */
-static hal_i2c_status_t hal_i2c_wait_stop (uint32_t base)
+static hal_i2c_status_t hal_i2c_wait_stop (uint32_t base,
+                                           const hal_i2c_state_t * p_state)
 {
-    hal_i2c_status_t result = HAL_I2C_OK;
-    uint32_t loops = 0U;
     bool stopped = false;
+    uint32_t start = 0U;
+    hal_i2c_status_t result = hal_i2c_time_start(p_state, &start);
+
 
     while ((HAL_I2C_OK == result) && (!stopped))
     {
@@ -414,14 +470,13 @@ static hal_i2c_status_t hal_i2c_wait_stop (uint32_t base)
                 stopped = true;
                 I2C_clearStatus(base, I2C_STS_STOP_CONDITION);
             }
+            else if (hal_i2c_time_is_up(p_state, start))
+            {
+                result = HAL_I2C_ERR_TIMEOUT;
+            }
             else
             {
-                loops++;
-
-                if (loops >= HAL_I2C_TIMEOUT_LOOPS)
-                {
-                    result = HAL_I2C_ERR_TIMEOUT;
-                }
+                /* Not yet: keep waiting. */
             }
         }
     }
@@ -457,15 +512,15 @@ static hal_i2c_status_t hal_i2c_check_transfer (hal_i2c_channel_t channel,
         result = HAL_I2C_ERR_PARAM;
     }
 
-    /* The channel is valid from here on: g_i2c_base and g_i2c_addr_mode can be
-     * indexed with it. */
+    /* The channel is valid from here on: g_i2c_base and g_i2c_state can
+     * be indexed with it. */
     if (HAL_I2C_OK == result)
     {
         uint16_t max_addr = HAL_I2C_MAX_ADDR_7BITS_MODE;
 
         base = g_i2c_base[channel];
 
-        if (HAL_I2C_ADDR_10BIT == g_i2c_addr_mode[channel])
+        if (HAL_I2C_ADDR_10BIT == g_i2c_state[channel].addr_mode)
         {
             max_addr = HAL_I2C_MAX_ADDR_10BITS_MODE;
         }
@@ -495,17 +550,20 @@ static hal_i2c_status_t hal_i2c_check_transfer (hal_i2c_channel_t channel,
 /**
  * @brief Wait until the RX FIFO holds at least one received byte.
  *
- * @param[in] base  I2C module base address (from g_i2c_base).
+ * @param[in] base     I2C module base address (from g_i2c_base).
+ * @param[in] p_state  Channel settings (from g_i2c_state); not NULL.
  *
  * @return HAL_I2C_OK when a byte is available; HAL_I2C_ERR_NACK or
  *         HAL_I2C_ERR_ARB_LOST if a bus error occurs while waiting;
- *         HAL_I2C_ERR_TIMEOUT after HAL_I2C_TIMEOUT_LOOPS checks.
+ *         HAL_I2C_ERR_TIMEOUT after the channel timeout.
  */
-static hal_i2c_status_t hal_i2c_wait_rx_data (uint32_t base)
+static hal_i2c_status_t hal_i2c_wait_rx_data (uint32_t base,
+                                              const hal_i2c_state_t * p_state)
 {
-    hal_i2c_status_t result = HAL_I2C_OK;
-    uint32_t loops = 0U;
     bool has_data = false;
+    uint32_t start = 0U;
+    hal_i2c_status_t result = hal_i2c_time_start(p_state, &start);
+
 
     while ((HAL_I2C_OK == result) && (!has_data))
     {
@@ -516,14 +574,13 @@ static hal_i2c_status_t hal_i2c_wait_rx_data (uint32_t base)
             {
                 has_data = true;
             }
+            else if (hal_i2c_time_is_up(p_state, start))
+            {
+                result = HAL_I2C_ERR_TIMEOUT;
+            }
             else
             {
-                loops++;
-
-                if (loops >= HAL_I2C_TIMEOUT_LOOPS)
-                {
-                    result = HAL_I2C_ERR_TIMEOUT;
-                }
+                /* Not yet: keep waiting. */
             }
         }
     }
@@ -570,17 +627,19 @@ static void hal_i2c_start (uint32_t base, uint16_t target_addr, uint16_t length,
  *        without STOP has reached 0 and the module holds the bus, ready
  *        for a repeated START. ARDY is cleared by the next START.
  *
- * @param[in] base  I2C module base address (from g_i2c_base).
+ * @param[in] base     I2C module base address (from g_i2c_base).
+ * @param[in] p_state  Channel settings (from g_i2c_state); not NULL.
  *
  * @return HAL_I2C_OK when ARDY is set; HAL_I2C_ERR_NACK or
  *         HAL_I2C_ERR_ARB_LOST if a bus error occurs while waiting;
- *         HAL_I2C_ERR_TIMEOUT after HAL_I2C_TIMEOUT_LOOPS checks.
+ *         HAL_I2C_ERR_TIMEOUT after the channel timeout.
  */
-static hal_i2c_status_t hal_i2c_wait_ready (uint32_t base)
+static hal_i2c_status_t hal_i2c_wait_ready (uint32_t base,
+                                            const hal_i2c_state_t * p_state)
 {
-    hal_i2c_status_t result = HAL_I2C_OK;
-    uint32_t loops = 0U;
     bool ready = false;
+    uint32_t start = 0U;
+    hal_i2c_status_t result = hal_i2c_time_start(p_state, &start);
 
     while ((HAL_I2C_OK == result) && (!ready))
     {
@@ -592,19 +651,71 @@ static hal_i2c_status_t hal_i2c_wait_ready (uint32_t base)
             {
                 ready = true;
             }
+            else if (hal_i2c_time_is_up(p_state, start))
+            {
+                result = HAL_I2C_ERR_TIMEOUT;
+            }
             else
             {
-                loops++;
-
-                if (loops >= HAL_I2C_TIMEOUT_LOOPS)
-                {
-                    result = HAL_I2C_ERR_TIMEOUT;
-                }
+                /* Not yet: keep waiting. */
             }
         }
     }
 
     return result;
+}
+
+/**
+ * @brief Read the timer at the start of a wait.
+ *
+ * @param[in]  p_state  Channel settings (from g_i2c_state); not NULL.
+ * @param[out] p_start  Receives the start time in timer ticks; not NULL.
+ *
+ * @return HAL_I2C_OK on success; HAL_I2C_ERR_TIMEOUT if the timer cannot be
+ *         read. hal_i2c_init() checked the timer channel, so that should not
+ *         happen; if it does, time cannot be measured and failing the wait
+ *         is the safe choice.
+ */
+static hal_i2c_status_t hal_i2c_time_start (const hal_i2c_state_t * p_state,
+                                            uint32_t * p_start)
+{
+    hal_i2c_status_t i2c_result = HAL_I2C_OK;
+    const hal_timer_status_t timer_result =
+            hal_timer_now(p_state->timer_channel, p_start);
+
+    if (HAL_TIMER_OK != timer_result)
+    {
+        i2c_result = HAL_I2C_ERR_TIMEOUT;
+    }
+
+    return i2c_result;
+}
+
+/**
+ * @brief Check whether a wait that started at start has lasted longer than
+ *        the channel timeout.
+ *
+ * @param[in] p_state  Channel settings (from g_i2c_state); not NULL.
+ * @param[in] start    Value from hal_i2c_time_start().
+ *
+ * @return true if more than timeout_ticks have passed, or if the timer
+ *         cannot be read (time cannot be measured, so the wait is failed
+ *         on the safe side); false otherwise.
+ */
+static bool hal_i2c_time_is_up (const hal_i2c_state_t * p_state, uint32_t start)
+{
+    uint32_t elapsed = 0U;
+    bool is_up = false;
+
+    const hal_timer_status_t timer_result =
+            hal_timer_elapsed(p_state->timer_channel, start, &elapsed);
+
+    if ((HAL_TIMER_OK != timer_result) || (elapsed > p_state->timeout_ticks))
+    {
+        is_up = true;
+    }
+
+    return is_up;
 }
 
 /*** end of file ***/
