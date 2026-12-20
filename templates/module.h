@@ -15,7 +15,13 @@
 
 /* Public types. */
 
-/* Public function prototypes. */
+/* Public function prototypes (Doxygen comments go here, not in the .c). */
+
+/**
+ * @brief Initialize the module.
+ *
+ * @return None.
+ */
 void module_init(void);
 
 #endif /* MODULE_H */

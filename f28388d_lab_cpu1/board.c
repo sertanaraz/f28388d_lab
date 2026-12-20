@@ -2,6 +2,12 @@
  *
  * @brief Board support: pin configuration for the custom F28388D board.
  *
+ * Pin map:
+ *   GPIO0  I2CA SDA
+ *   GPIO1  I2CA SCL
+ *   GPIO2  I2CB SDA
+ *   GPIO3  I2CB SCL
+ *
  * TODO: verify the pin map and pull-ups against the board schematic.
  *
  * @par
@@ -33,11 +39,7 @@ static void board_init_i2c_pin(uint32_t pin, uint32_t pin_config);
 
 /* Public functions. */
 
-/**
- * @brief Configure the board pins: I2CA on GPIO0/1, I2CB on GPIO2/3.
- *
- * @return None.
- */
+/* See board.h. */
 void board_init (void)
 {
     board_init_i2c_pin(BOARD_PIN_I2CA_SDA, GPIO_0_I2CA_SDA);

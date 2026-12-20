@@ -14,6 +14,14 @@
 /* Public types. */
 
 /* Public function prototypes. */
+
+/**
+ * @brief Configure the board: pin mux and pad settings of every peripheral
+ *        used on this board (pin map: see board.c). Call once, after
+ *        Device_init() and before the peripheral drivers are initialized.
+ *
+ * @return None.
+ */
 void board_init(void);
 
 #endif /* BOARD_H */
