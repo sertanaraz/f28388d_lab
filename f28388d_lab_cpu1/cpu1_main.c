@@ -10,6 +10,7 @@
 #include "device.h"
 #include "board.h"
 #include "hal_i2c.h"
+#include "hal_timer.h"
 
 /* TODO: test only; remove when the LCD driver is added. */
 #define TEST_I2C_ADDR 0x27U /* PCF8574 I2C expander of the 16x2 LCD. */
@@ -32,10 +33,28 @@ int main (void)
     /* TODO: test only; remove when the LCD driver is added. */
     uint_least8_t read_data[TEST_READ_LENGTH] = {0U};
 
+    hal_timer_status_t timer_status;
+    const hal_timer_config_t time_base = {.mode = HAL_TIMER_MODE_FREE_RUN,
+                                          .tick_us = 1U};
+
     /* Clocks, flash wait states and peripheral clocks. */
     Device_init();
 
     board_init();
+
+    /* Time base: CPU Timer 1, 1 us ticks. */
+    timer_status = hal_timer_init(HAL_TIMER_1, &time_base);
+    if (HAL_TIMER_OK != timer_status)
+    {
+        ESTOP0;
+    }
+
+    /* TODO: test only; remove when the LCD driver is added. */
+    timer_status = hal_timer_delay(HAL_TIMER_1, 1000U); /* 1 ms */
+    if (HAL_TIMER_OK != timer_status)
+    {
+        ESTOP0;
+    }
 
     channel_status = hal_i2c_init(HAL_I2C_0, &my_i2c);
     if (HAL_I2C_OK != channel_status)

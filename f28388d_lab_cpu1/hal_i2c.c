@@ -33,14 +33,14 @@
 #define HAL_I2C_MAX_ADDR_10BITS_MODE 0x3FFU
 
 /* Base address of each channel, indexed by hal_i2c_channel_t. */
-static const uint32_t g_base[HAL_I2C_C28X_COUNT] = {I2CA_BASE, I2CB_BASE};
+static const uint32_t g_i2c_base[HAL_I2C_C28X_COUNT] = {I2CA_BASE, I2CB_BASE};
 
 /* Private types. */
 
 /* Private data (file-scope variables use the g_ prefix). */
 
 /* Address mode of each channel, set by hal_i2c_init(). */
-static hal_i2c_addr_mode_t g_addr_mode[HAL_I2C_C28X_COUNT];
+static hal_i2c_addr_mode_t g_i2c_addr_mode[HAL_I2C_C28X_COUNT];
 
 /* Private function prototypes (static). */
 
@@ -100,17 +100,17 @@ hal_i2c_status_t hal_i2c_init (hal_i2c_channel_t channel,
         }
 
         /* Configure only while the module is held in reset. */
-        I2C_disableModule(g_base[channel]);
-        I2C_initController(g_base[channel], DEVICE_SYSCLK_FREQ,
+        I2C_disableModule(g_i2c_base[channel]);
+        I2C_initController(g_i2c_base[channel], DEVICE_SYSCLK_FREQ,
                            p_config->bitrate_hz, I2C_DUTYCYCLE_50);
-        I2C_setBitCount(g_base[channel], I2C_BITCOUNT_8);
-        I2C_setAddressMode(g_base[channel], addr_mode);
+        I2C_setBitCount(g_i2c_base[channel], I2C_BITCOUNT_8);
+        I2C_setAddressMode(g_i2c_base[channel], addr_mode);
         /* Keep the bus running when the debugger halts the CPU. */
-        I2C_setEmulationMode(g_base[channel], I2C_EMULATION_FREE_RUN);
-        I2C_enableFIFO(g_base[channel]);
-        I2C_enableModule(g_base[channel]);
+        I2C_setEmulationMode(g_i2c_base[channel], I2C_EMULATION_FREE_RUN);
+        I2C_enableFIFO(g_i2c_base[channel]);
+        I2C_enableModule(g_i2c_base[channel]);
 
-        g_addr_mode[channel] = p_config->addr_mode;
+        g_i2c_addr_mode[channel] = p_config->addr_mode;
     }
 
     return result;
@@ -295,7 +295,7 @@ hal_i2c_status_t hal_i2c_write_read (hal_i2c_channel_t channel,
  * @brief Read the bus error flags of an I2C module. The flags are not
  *        cleared here (see hal_i2c_recover()).
  *
- * @param[in] base  I2C module base address (from g_base).
+ * @param[in] base  I2C module base address (from g_i2c_base).
  *
  * @return HAL_I2C_ERR_NACK if the target did not acknowledge,
  *         HAL_I2C_ERR_ARB_LOST if arbitration was lost, else HAL_I2C_OK.
@@ -326,7 +326,7 @@ static hal_i2c_status_t hal_i2c_get_error (uint32_t base)
  *        transfer: release the bus (STOP), clear the error flags and
  *        empty the FIFOs, so the next transfer does not see the old error.
  *
- * @param[in] base   I2C module base address (from g_base).
+ * @param[in] base   I2C module base address (from g_i2c_base).
  * @param[in] error  Error that ended the transfer. No STOP is sent after
  *                   HAL_I2C_ERR_ARB_LOST: the bus then belongs to another
  *                   controller.
@@ -351,7 +351,7 @@ static void hal_i2c_recover (uint32_t base, hal_i2c_status_t error)
 /**
  * @brief Wait until the TX FIFO has room for at least one byte.
  *
- * @param[in] base  I2C module base address (from g_base).
+ * @param[in] base  I2C module base address (from g_i2c_base).
  *
  * @return HAL_I2C_OK when there is room; HAL_I2C_ERR_NACK or
  *         HAL_I2C_ERR_ARB_LOST if a bus error occurs while waiting;
@@ -391,7 +391,7 @@ static hal_i2c_status_t hal_i2c_wait_tx_space (uint32_t base)
  * @brief Wait until the module has generated the STOP condition that
  *        ends the transfer, then clear the STOP flag.
  *
- * @param[in] base  I2C module base address (from g_base).
+ * @param[in] base  I2C module base address (from g_i2c_base).
  *
  * @return HAL_I2C_OK after the STOP; HAL_I2C_ERR_NACK or
  *         HAL_I2C_ERR_ARB_LOST if a bus error occurs while waiting (no STOP
@@ -457,15 +457,15 @@ static hal_i2c_status_t hal_i2c_check_transfer (hal_i2c_channel_t channel,
         result = HAL_I2C_ERR_PARAM;
     }
 
-    /* The channel is valid from here on: g_base and g_addr_mode can be
+    /* The channel is valid from here on: g_i2c_base and g_i2c_addr_mode can be
      * indexed with it. */
     if (HAL_I2C_OK == result)
     {
         uint16_t max_addr = HAL_I2C_MAX_ADDR_7BITS_MODE;
 
-        base = g_base[channel];
+        base = g_i2c_base[channel];
 
-        if (HAL_I2C_ADDR_10BIT == g_addr_mode[channel])
+        if (HAL_I2C_ADDR_10BIT == g_i2c_addr_mode[channel])
         {
             max_addr = HAL_I2C_MAX_ADDR_10BITS_MODE;
         }
@@ -495,7 +495,7 @@ static hal_i2c_status_t hal_i2c_check_transfer (hal_i2c_channel_t channel,
 /**
  * @brief Wait until the RX FIFO holds at least one received byte.
  *
- * @param[in] base  I2C module base address (from g_base).
+ * @param[in] base  I2C module base address (from g_i2c_base).
  *
  * @return HAL_I2C_OK when a byte is available; HAL_I2C_ERR_NACK or
  *         HAL_I2C_ERR_ARB_LOST if a bus error occurs while waiting;
@@ -535,7 +535,7 @@ static hal_i2c_status_t hal_i2c_wait_rx_data (uint32_t base)
  * @brief Start a controller transfer (or one phase of hal_i2c_write_read()):
  *        clear the old flags, set address, count and mode, send START.
  *
- * @param[in] base         I2C module base address (from g_base).
+ * @param[in] base         I2C module base address (from g_i2c_base).
  * @param[in] target_addr  Target address (right-aligned, already checked).
  * @param[in] length       Number of bytes in this phase (already checked).
  * @param[in] mode         I2C_CONTROLLER_SEND_MODE or
@@ -570,7 +570,7 @@ static void hal_i2c_start (uint32_t base, uint16_t target_addr, uint16_t length,
  *        without STOP has reached 0 and the module holds the bus, ready
  *        for a repeated START. ARDY is cleared by the next START.
  *
- * @param[in] base  I2C module base address (from g_base).
+ * @param[in] base  I2C module base address (from g_i2c_base).
  *
  * @return HAL_I2C_OK when ARDY is set; HAL_I2C_ERR_NACK or
  *         HAL_I2C_ERR_ARB_LOST if a bus error occurs while waiting;

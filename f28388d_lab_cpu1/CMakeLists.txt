@@ -7,6 +7,7 @@ add_executable(${TARGET}
     cpu1_main.c
     hal_i2c.c
     board.c
+    hal_timer.c
     device/device.c
     device/f2838x_codestartbranch.asm
 )
