@@ -74,6 +74,14 @@ int main (void)
         ESTOP0;
     }
 
+    /* TODO: test only; remove when the LCD driver is added. */
+    channel_status = hal_i2c_write_read(HAL_I2C_0, TEST_I2C_ADDR, test_data, 1U,
+                                        read_data, TEST_READ_LENGTH);
+    if (HAL_I2C_OK != channel_status)
+    {
+        ESTOP0;
+    }
+
     for (;;)
     {
         /* Main loop: nothing to do yet. */

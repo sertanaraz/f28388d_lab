@@ -110,6 +110,33 @@ hal_i2c_status_t hal_i2c_write(hal_i2c_channel_t channel, uint16_t target_addr,
 hal_i2c_status_t hal_i2c_read(hal_i2c_channel_t channel, uint16_t target_addr,
                               uint_least8_t * p_data, uint16_t length);
 
+/**
+ * @brief Write bytes, then read bytes from the same target without
+ *        releasing the bus: START, address + W, tx data, repeated START,
+ *        address + R, rx data, STOP. Typical use: write a register
+ *        address, then read the register contents.
+ *        Blocks until the transfer ends, fails or times out.
+ *
+ * Byte handling is the same as in hal_i2c_write() and hal_i2c_read().
+ *
+ * @param[in]  channel      Initialized I2C channel.
+ * @param[in]  target_addr  Target address, right-aligned (7-bit: up to
+ *                          0x7F, 10-bit: up to 0x3FF, as set in init).
+ * @param[in]  p_tx         Bytes to send first.
+ * @param[in]  tx_length    Number of bytes to send, 1 to 65535.
+ * @param[out] p_rx         Buffer for the received bytes; at least
+ *                          rx_length elements.
+ * @param[in]  rx_length    Number of bytes to read, 1 to 65535.
+ *
+ * @return Same codes as hal_i2c_write(). On an error, the content of
+ *         p_rx is undefined.
+ */
+hal_i2c_status_t hal_i2c_write_read(hal_i2c_channel_t channel,
+                                    uint16_t target_addr,
+                                    const uint_least8_t * p_tx,
+                                    uint16_t tx_length, uint_least8_t * p_rx,
+                                    uint16_t rx_length);
+
 #endif /* HAL_I2C_H */
 
 /*** end of file ***/

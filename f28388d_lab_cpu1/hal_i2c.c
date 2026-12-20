@@ -57,7 +57,12 @@ static hal_i2c_status_t hal_i2c_check_transfer(hal_i2c_channel_t channel,
                                                uint16_t length,
                                                uint32_t * p_base);
 
+static void hal_i2c_start(uint32_t base, uint16_t target_addr, uint16_t length,
+                          uint16_t mode, bool send_stop);
+
 static hal_i2c_status_t hal_i2c_wait_rx_data(uint32_t base);
+
+static hal_i2c_status_t hal_i2c_wait_ready(uint32_t base);
 
 /* Public functions. */
 
@@ -131,16 +136,8 @@ hal_i2c_status_t hal_i2c_write (hal_i2c_channel_t channel, uint16_t target_addr,
 
     if (HAL_I2C_OK == result)
     {
-        /* A STOP sent by an earlier recovery leaves the STOP flag set;
-         * clear it so that wait_stop() sees only this transfer's STOP. */
-        I2C_clearStatus(base, I2C_STS_STOP_CONDITION | I2C_STS_NO_ACK |
-                                      I2C_STS_ARB_LOST);
-        I2C_setTargetAddress(base, target_addr);
-        I2C_setDataCount(base, length);
-        I2C_setConfig(base, I2C_CONTROLLER_SEND_MODE);
-        I2C_sendStartCondition(base);
-        /* In this mode STP means: send STOP when the count reaches 0. */
-        I2C_sendStopCondition(base);
+        hal_i2c_start(base, target_addr, length, I2C_CONTROLLER_SEND_MODE,
+                      true);
         started = true;
     }
 
@@ -188,16 +185,8 @@ hal_i2c_status_t hal_i2c_read (hal_i2c_channel_t channel, uint16_t target_addr,
 
     if (HAL_I2C_OK == result)
     {
-        /* A STOP sent by an earlier recovery leaves the STOP flag set;
-         * clear it so that wait_stop() sees only this transfer's STOP. */
-        I2C_clearStatus(base, I2C_STS_STOP_CONDITION | I2C_STS_NO_ACK |
-                                      I2C_STS_ARB_LOST);
-        I2C_setTargetAddress(base, target_addr);
-        I2C_setDataCount(base, length);
-        I2C_setConfig(base, I2C_CONTROLLER_RECEIVE_MODE);
-        I2C_sendStartCondition(base);
-        /* In this mode STP means: send STOP when the count reaches 0. */
-        I2C_sendStopCondition(base);
+        hal_i2c_start(base, target_addr, length, I2C_CONTROLLER_RECEIVE_MODE,
+                      true);
         started = true;
     }
 
@@ -208,6 +197,81 @@ hal_i2c_status_t hal_i2c_read (hal_i2c_channel_t channel, uint16_t target_addr,
         if (HAL_I2C_OK == result)
         {
             p_data[index] = (uint_least8_t)(I2C_getData(base) & 0xFFU);
+            index++;
+        }
+    }
+
+    if (HAL_I2C_OK == result)
+    {
+        result = hal_i2c_wait_stop(base);
+    }
+
+    if ((started) && (HAL_I2C_OK != result))
+    {
+        hal_i2c_recover(base, result);
+    }
+
+    return result;
+}
+
+/* See hal_i2c.h. */
+hal_i2c_status_t hal_i2c_write_read (hal_i2c_channel_t channel,
+                                     uint16_t target_addr,
+                                     const uint_least8_t * p_tx,
+                                     uint16_t tx_length, uint_least8_t * p_rx,
+                                     uint16_t rx_length)
+{
+    hal_i2c_status_t result = HAL_I2C_OK;
+    uint32_t base = 0U;
+    uint16_t index = 0U;
+    bool started = false;
+
+    if ((NULL == p_tx) || (NULL == p_rx) || (0U == rx_length))
+    {
+        result = HAL_I2C_ERR_PARAM;
+    }
+    else
+    {
+        result = hal_i2c_check_transfer(channel, target_addr, tx_length, &base);
+    }
+
+    if (HAL_I2C_OK == result)
+    {
+        hal_i2c_start(base, target_addr, tx_length, I2C_CONTROLLER_SEND_MODE,
+                      false);
+        started = true;
+    }
+
+    while ((HAL_I2C_OK == result) && (index < tx_length))
+    {
+        result = hal_i2c_wait_tx_space(base);
+
+        if (HAL_I2C_OK == result)
+        {
+            I2C_putData(base, (uint16_t)(p_tx[index] & 0xFFU));
+            index++;
+        }
+    }
+
+    if (HAL_I2C_OK == result)
+    {
+        result = hal_i2c_wait_ready(base);
+    }
+
+    if (HAL_I2C_OK == result)
+    {
+        hal_i2c_start(base, target_addr, rx_length, I2C_CONTROLLER_RECEIVE_MODE,
+                      true);
+        index = 0U;
+    }
+
+    while ((HAL_I2C_OK == result) && (index < rx_length))
+    {
+        result = hal_i2c_wait_rx_data(base);
+
+        if (HAL_I2C_OK == result)
+        {
+            p_rx[index] = (uint_least8_t)(I2C_getData(base) & 0xFFU);
             index++;
         }
     }
@@ -451,6 +515,82 @@ static hal_i2c_status_t hal_i2c_wait_rx_data (uint32_t base)
             if (I2C_FIFO_RXEMPTY != I2C_getRxFIFOStatus(base))
             {
                 has_data = true;
+            }
+            else
+            {
+                loops++;
+
+                if (loops >= HAL_I2C_TIMEOUT_LOOPS)
+                {
+                    result = HAL_I2C_ERR_TIMEOUT;
+                }
+            }
+        }
+    }
+
+    return result;
+}
+
+/**
+ * @brief Start a controller transfer (or one phase of hal_i2c_write_read()):
+ *        clear the old flags, set address, count and mode, send START.
+ *
+ * @param[in] base         I2C module base address (from g_base).
+ * @param[in] target_addr  Target address (right-aligned, already checked).
+ * @param[in] length       Number of bytes in this phase (already checked).
+ * @param[in] mode         I2C_CONTROLLER_SEND_MODE or
+ *                         I2C_CONTROLLER_RECEIVE_MODE.
+ * @param[in] send_stop    true: send STOP when the count reaches 0.
+ *                         false: keep the bus after the last byte (for a
+ *                         repeated START); ARDY is set instead.
+ *
+ * @return None.
+ */
+static void hal_i2c_start (uint32_t base, uint16_t target_addr, uint16_t length,
+                           uint16_t mode, bool send_stop)
+{
+    /* A STOP sent by an earlier recovery leaves the STOP flag set;
+     * clear it so that wait_stop() sees only this transfer's STOP. */
+    I2C_clearStatus(base,
+                    I2C_STS_STOP_CONDITION | I2C_STS_NO_ACK | I2C_STS_ARB_LOST);
+    I2C_setTargetAddress(base, target_addr);
+    I2C_setDataCount(base, length);
+    I2C_setConfig(base, mode);
+    I2C_sendStartCondition(base);
+
+    if (send_stop)
+    {
+        /* In this mode STP means: send STOP when the count reaches 0. */
+        I2C_sendStopCondition(base);
+    }
+}
+
+/**
+ * @brief Wait until the module sets ARDY: the count of a transfer started
+ *        without STOP has reached 0 and the module holds the bus, ready
+ *        for a repeated START. ARDY is cleared by the next START.
+ *
+ * @param[in] base  I2C module base address (from g_base).
+ *
+ * @return HAL_I2C_OK when ARDY is set; HAL_I2C_ERR_NACK or
+ *         HAL_I2C_ERR_ARB_LOST if a bus error occurs while waiting;
+ *         HAL_I2C_ERR_TIMEOUT after HAL_I2C_TIMEOUT_LOOPS checks.
+ */
+static hal_i2c_status_t hal_i2c_wait_ready (uint32_t base)
+{
+    hal_i2c_status_t result = HAL_I2C_OK;
+    uint32_t loops = 0U;
+    bool ready = false;
+
+    while ((HAL_I2C_OK == result) && (!ready))
+    {
+        result = hal_i2c_get_error(base);
+
+        if (HAL_I2C_OK == result)
+        {
+            if (0U != (I2C_getStatus(base) & I2C_STS_REG_ACCESS_RDY))
+            {
+                ready = true;
             }
             else
             {
