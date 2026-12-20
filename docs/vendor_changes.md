@@ -10,6 +10,7 @@ Re-apply these changes whenever C2000Ware is updated.
 | device/device.c | asm( -> __asm( (1 place) | Strict ANSI mode: plain asm is a TI extension |
 | device/driverlib/sysctl.h | asm( -> __asm( (4 macros, 1 comment) | Strict ANSI mode: plain asm is a TI extension |
 | device/driverlib/inc/hw_types.h | HWREGB cast: (int16_t *) -> (int *) | Strict ANSI mode: __byte() takes int *, and int16_t is short on C28x |
+| device/device.h | DEVICE_SYSCLK_FREQ: U suffix on all literals (2 macros: controlCARD and LaunchPad) | MISRA C 10.4: unsigned DEVICE_OSCSRC_FREQ was multiplied by signed literals |
 
 ## CM
 
