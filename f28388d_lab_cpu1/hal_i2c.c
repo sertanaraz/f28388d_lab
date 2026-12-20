@@ -1,0 +1,327 @@
+/** @file hal_i2c.c
+ *
+ * @brief I2C controller driver for the F2838x C28x I2C modules.
+ *
+ * Channel mapping on this port: HAL_I2C_0 = I2CA, HAL_I2C_1 = I2CB.
+ *
+ * @par
+ * COPYRIGHT NOTICE: (c) 2026 Sertan Araz.  All rights reserved.
+ */
+
+#include "hal_i2c.h"
+
+#include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
+
+#include "driverlib.h"
+#include "device.h"
+
+/* Private constants. */
+
+/* Number of I2C modules on the C28x side of the F2838x. */
+#define HAL_I2C_C28X_COUNT 2U
+
+/* Highest supported SCL frequency (fast mode), in Hz. */
+#define HAL_I2C_MAX_FREQ 400000U
+
+/* TODO: replace with a time-based timeout (CPU timer). */
+#define HAL_I2C_TIMEOUT_LOOPS 100000U
+
+/* Highest target address for each address mode */
+#define HAL_I2C_MAX_ADDR_7BITS_MODE 0x7FU
+#define HAL_I2C_MAX_ADDR_10BITS_MODE 0x3FFU
+
+/* Base address of each channel, indexed by hal_i2c_channel_t. */
+static const uint32_t g_base[HAL_I2C_C28X_COUNT] = {I2CA_BASE, I2CB_BASE};
+
+/* Private types. */
+
+/* Private data (file-scope variables use the g_ prefix). */
+
+/* Address mode of each channel, set by hal_i2c_init(). */
+static hal_i2c_addr_mode_t g_addr_mode[HAL_I2C_C28X_COUNT];
+
+/* Private function prototypes (static). */
+
+static hal_i2c_status_t hal_i2c_get_error(uint32_t base);
+
+static void hal_i2c_recover(uint32_t base, hal_i2c_status_t error);
+
+static hal_i2c_status_t hal_i2c_wait_tx_space(uint32_t base);
+
+static hal_i2c_status_t hal_i2c_wait_stop(uint32_t base);
+
+/* Public functions. */
+
+/* See hal_i2c.h. C28x: FIFO enabled, free run under the debugger. */
+hal_i2c_status_t hal_i2c_init (hal_i2c_channel_t channel,
+                               const hal_i2c_config_t * p_config)
+{
+    hal_i2c_status_t result = HAL_I2C_OK;
+    I2C_AddressMode addr_mode = I2C_ADDR_MODE_7BITS;
+
+    /* NULL first: the checks after it dereference p_config. */
+    if ((NULL == p_config) || (0U == p_config->bitrate_hz) ||
+        (p_config->bitrate_hz > HAL_I2C_MAX_FREQ) ||
+        ((uint32_t)channel >= HAL_I2C_C28X_COUNT) ||
+        ((HAL_I2C_ADDR_10BIT != p_config->addr_mode) &&
+         (HAL_I2C_ADDR_7BIT != p_config->addr_mode)))
+    {
+        result = HAL_I2C_ERR_PARAM;
+    }
+
+    if (HAL_I2C_OK == result)
+    {
+        /* Map the HAL address mode to the driverlib value. */
+        if (HAL_I2C_ADDR_7BIT == p_config->addr_mode)
+        {
+            addr_mode = I2C_ADDR_MODE_7BITS;
+        }
+        else if (HAL_I2C_ADDR_10BIT == p_config->addr_mode)
+        {
+            addr_mode = I2C_ADDR_MODE_10BITS;
+        }
+        else
+        {
+            /* Unreachable: addr_mode was checked above. */
+        }
+
+        /* Configure only while the module is held in reset. */
+        I2C_disableModule(g_base[channel]);
+        I2C_initController(g_base[channel], DEVICE_SYSCLK_FREQ,
+                           p_config->bitrate_hz, I2C_DUTYCYCLE_50);
+        I2C_setBitCount(g_base[channel], I2C_BITCOUNT_8);
+        I2C_setAddressMode(g_base[channel], addr_mode);
+        /* Keep the bus running when the debugger halts the CPU. */
+        I2C_setEmulationMode(g_base[channel], I2C_EMULATION_FREE_RUN);
+        I2C_enableFIFO(g_base[channel]);
+        I2C_enableModule(g_base[channel]);
+
+        g_addr_mode[channel] = p_config->addr_mode;
+    }
+
+    return result;
+}
+
+hal_i2c_status_t hal_i2c_write (hal_i2c_channel_t channel, uint16_t target_addr,
+                                const uint_least8_t * p_data, uint16_t length)
+{
+    hal_i2c_status_t result = HAL_I2C_OK;
+    uint32_t base = 0U;
+    uint16_t index = 0U;
+    bool started = false;
+
+    if ((NULL == p_data) || (0U == length) ||
+        ((uint32_t)channel >= HAL_I2C_C28X_COUNT))
+    {
+        result = HAL_I2C_ERR_PARAM;
+    }
+
+    /* The channel is valid from here on: g_base and g_addr_mode can be
+     * indexed with it. */
+    if (HAL_I2C_OK == result)
+    {
+        uint16_t max_addr = HAL_I2C_MAX_ADDR_7BITS_MODE;
+
+        base = g_base[channel];
+
+        if (HAL_I2C_ADDR_10BIT == g_addr_mode[channel])
+        {
+            max_addr = HAL_I2C_MAX_ADDR_10BITS_MODE;
+        }
+
+        if (target_addr > max_addr)
+        {
+            result = HAL_I2C_ERR_PARAM;
+        }
+    }
+
+    if (HAL_I2C_OK == result)
+    {
+        if ((I2C_isBusBusy(base)) || (I2C_getStopConditionStatus(base)))
+        {
+            result = HAL_I2C_ERR_BUSY;
+        }
+    }
+
+    if (HAL_I2C_OK == result)
+    {
+        /* A STOP sent by an earlier recovery leaves the STOP flag set;
+         * clear it so that wait_stop() sees only this transfer's STOP. */
+        I2C_clearStatus(base, I2C_STS_STOP_CONDITION | I2C_STS_NO_ACK |
+                                      I2C_STS_ARB_LOST);
+        I2C_setTargetAddress(base, target_addr);
+        I2C_setDataCount(base, length);
+        I2C_setConfig(base, I2C_CONTROLLER_SEND_MODE);
+        I2C_sendStartCondition(base);
+        /* In this mode STP means: send STOP when the count reaches 0. */
+        I2C_sendStopCondition(base);
+        started = true;
+    }
+
+    while ((HAL_I2C_OK == result) && (index < length))
+    {
+        result = hal_i2c_wait_tx_space(base);
+
+        if (HAL_I2C_OK == result)
+        {
+            I2C_putData(base, (uint16_t)(p_data[index] & 0xFFU));
+            index++;
+        }
+    }
+
+    if (HAL_I2C_OK == result)
+    {
+        result = hal_i2c_wait_stop(base);
+    }
+
+    if ((started) && (HAL_I2C_OK != result))
+    {
+        hal_i2c_recover(base, result);
+    }
+
+    return result;
+}
+
+/* Private functions. */
+
+/**
+ * @brief Read the bus error flags of an I2C module. The flags are not
+ *        cleared here (see hal_i2c_recover()).
+ *
+ * @param[in] base  I2C module base address (from g_base).
+ *
+ * @return HAL_I2C_ERR_NACK if the target did not acknowledge,
+ *         HAL_I2C_ERR_ARB_LOST if arbitration was lost, else HAL_I2C_OK.
+ */
+static hal_i2c_status_t hal_i2c_get_error (uint32_t base)
+{
+    hal_i2c_status_t result = HAL_I2C_OK;
+    const uint16_t status = I2C_getStatus(base);
+
+    if (0U != (I2C_STS_NO_ACK & status))
+    {
+        result = HAL_I2C_ERR_NACK;
+    }
+    else if (0U != (I2C_STS_ARB_LOST & status))
+    {
+        result = HAL_I2C_ERR_ARB_LOST;
+    }
+    else
+    {
+        /* No bus error. */
+    }
+
+    return result;
+}
+
+/**
+ * @brief Bring an I2C module back to a clean state after a failed
+ *        transfer: release the bus (STOP), clear the error flags and
+ *        empty the FIFOs, so the next transfer does not see the old error.
+ *
+ * @param[in] base   I2C module base address (from g_base).
+ * @param[in] error  Error that ended the transfer. No STOP is sent after
+ *                   HAL_I2C_ERR_ARB_LOST: the bus then belongs to another
+ *                   controller.
+ *
+ * @return None.
+ */
+static void hal_i2c_recover (uint32_t base, hal_i2c_status_t error)
+{
+    if (HAL_I2C_ERR_ARB_LOST != error)
+    {
+        I2C_sendStopCondition(base);
+    }
+
+    I2C_clearStatus(base, I2C_STS_NO_ACK | I2C_STS_ARB_LOST);
+
+    /* Disabling the FIFOs resets their pointers, which drops any byte
+     * that was not sent. */
+    I2C_disableFIFO(base);
+    I2C_enableFIFO(base);
+}
+
+/**
+ * @brief Wait until the TX FIFO has room for at least one byte.
+ *
+ * @param[in] base  I2C module base address (from g_base).
+ *
+ * @return HAL_I2C_OK when there is room; HAL_I2C_ERR_NACK or
+ *         HAL_I2C_ERR_ARB_LOST if a bus error occurs while waiting;
+ *         HAL_I2C_ERR_TIMEOUT after HAL_I2C_TIMEOUT_LOOPS checks.
+ */
+static hal_i2c_status_t hal_i2c_wait_tx_space (uint32_t base)
+{
+    hal_i2c_status_t result = HAL_I2C_OK;
+    uint32_t loops = 0U;
+    bool has_space = false;
+
+    while ((HAL_I2C_OK == result) && (!has_space))
+    {
+        result = hal_i2c_get_error(base);
+        if (HAL_I2C_OK == result)
+        {
+            if (I2C_FIFO_TX16 != I2C_getTxFIFOStatus(base))
+            {
+                has_space = true;
+            }
+            else
+            {
+                loops++;
+
+                if (loops >= HAL_I2C_TIMEOUT_LOOPS)
+                {
+                    result = HAL_I2C_ERR_TIMEOUT;
+                }
+            }
+        }
+    }
+
+    return result;
+}
+
+/**
+ * @brief Wait until the module has generated the STOP condition that
+ *        ends the transfer, then clear the STOP flag.
+ *
+ * @param[in] base  I2C module base address (from g_base).
+ *
+ * @return HAL_I2C_OK after the STOP; HAL_I2C_ERR_NACK or
+ *         HAL_I2C_ERR_ARB_LOST if a bus error occurs while waiting (no STOP
+ *         follows a NACK on this module); HAL_I2C_ERR_TIMEOUT after
+ *         HAL_I2C_TIMEOUT_LOOPS checks.
+ */
+static hal_i2c_status_t hal_i2c_wait_stop (uint32_t base)
+{
+    hal_i2c_status_t result = HAL_I2C_OK;
+    uint32_t loops = 0U;
+    bool stopped = false;
+
+    while ((HAL_I2C_OK == result) && (!stopped))
+    {
+        result = hal_i2c_get_error(base);
+        if (HAL_I2C_OK == result)
+        {
+            if (0U != (I2C_getStatus(base) & I2C_STS_STOP_CONDITION))
+            {
+                stopped = true;
+                I2C_clearStatus(base, I2C_STS_STOP_CONDITION);
+            }
+            else
+            {
+                loops++;
+
+                if (loops >= HAL_I2C_TIMEOUT_LOOPS)
+                {
+                    result = HAL_I2C_ERR_TIMEOUT;
+                }
+            }
+        }
+    }
+
+    return result;
+}
+
+/*** end of file ***/

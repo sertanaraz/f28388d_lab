@@ -73,6 +73,7 @@ fi
 COMMON_OPTS=(
     --std=c99
     --enable=all
+    --check-level=exhaustive
     --inline-suppr
     --error-exitcode=1
     --quiet

@@ -198,7 +198,7 @@ a single CPU should be defined."
 // 200MHz SYSCLK frequency based on the above DEVICE_SETCLOCK_CFG. Update the
 // code below if a different clock configuration is used!
 //
-#define DEVICE_SYSCLK_FREQ          ((DEVICE_OSCSRC_FREQ * 40) / (2 * 2 * 1))
+#define DEVICE_SYSCLK_FREQ          ((DEVICE_OSCSRC_FREQ * 40U) / (2U * 2U * 1U))
 
 //
 // 50MHz LSPCLK frequency based on the above DEVICE_SYSCLK_FREQ and a default
@@ -244,7 +244,7 @@ a single CPU should be defined."
 // 200MHz SYSCLK frequency based on the above DEVICE_SETCLOCK_CFG. Update the
 // code below if a different clock configuration is used!
 //
-#define DEVICE_SYSCLK_FREQ          ((DEVICE_OSCSRC_FREQ * 32) / (2 * 2 * 1))
+#define DEVICE_SYSCLK_FREQ          ((DEVICE_OSCSRC_FREQ * 32U) / (2U * 2U * 1U))
 
 //
 // 50MHz LSPCLK frequency based on the above DEVICE_SYSCLK_FREQ and a default

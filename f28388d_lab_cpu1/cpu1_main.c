@@ -8,6 +8,12 @@
 
 #include "driverlib.h"
 #include "device.h"
+#include "board.h"
+#include "hal_i2c.h"
+
+/* TODO: test only; remove when the LCD driver is added. */
+#define TEST_I2C_ADDR 0x27U /* PCF8574 I2C expander of the 16x2 LCD. */
+#define TEST_DATA_LENGTH 10U
 
 /**
  * @brief CPU1 entry point: initializes the device and runs the main loop.
@@ -16,8 +22,29 @@
  */
 int main (void)
 {
+    hal_i2c_status_t channel_status;
+    const hal_i2c_config_t my_i2c = {.addr_mode = HAL_I2C_ADDR_7BIT,
+                                     .bitrate_hz = 100000U};
+    /* TODO: test only; remove when the LCD driver is added. */
+    const uint_least8_t test_data[TEST_DATA_LENGTH] = {1U, 2U, 3U, 4U, 5U,
+                                                       6U, 7U, 8U, 9U, 10U};
+
     /* Clocks, flash wait states and peripheral clocks. */
     Device_init();
+
+    board_init();
+
+    channel_status = hal_i2c_init(HAL_I2C_0, &my_i2c);
+    if (HAL_I2C_OK != channel_status)
+    {
+        ESTOP0;
+    }
+
+    channel_status = hal_i2c_init(HAL_I2C_1, &my_i2c);
+    if (HAL_I2C_OK != channel_status)
+    {
+        ESTOP0;
+    }
 
     /* Start with the PIE disabled and every vector pointing to a default
      * handler, so that no interrupt can reach an unset vector. */
@@ -27,6 +54,14 @@ int main (void)
     /* Global interrupts (INTM) and real-time debug interrupts (DBGM). */
     EINT;
     ERTM;
+
+    /* TODO: test only; remove when the LCD driver is added. */
+    channel_status = hal_i2c_write(HAL_I2C_0, TEST_I2C_ADDR, test_data,
+                                   TEST_DATA_LENGTH);
+    if (HAL_I2C_OK != channel_status)
+    {
+        ESTOP0;
+    }
 
     for (;;)
     {
