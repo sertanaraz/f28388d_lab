@@ -5,6 +5,8 @@ set(TARGET f28388d_lab_cpu1)
 
 add_executable(${TARGET}
     cpu1_main.c
+    hal_i2c.c
+    board.c
     device/device.c
     device/f2838x_codestartbranch.asm
 )
