@@ -89,6 +89,27 @@ hal_i2c_status_t hal_i2c_init(hal_i2c_channel_t channel,
 hal_i2c_status_t hal_i2c_write(hal_i2c_channel_t channel, uint16_t target_addr,
                                const uint_least8_t * p_data, uint16_t length);
 
+/**
+ * @brief Read bytes from a target: START, address + R, data, STOP.
+ *        Blocks until the transfer ends, fails or times out.
+ *
+ * Each element of p_data receives one byte (0 to 255). On targets where
+ * uint_least8_t is wider than 8 bits (C28x: 16 bits), the upper bits
+ * are 0.
+ *
+ * @param[in]  channel      Initialized I2C channel.
+ * @param[in]  target_addr  Target address, right-aligned (7-bit: up to
+ *                          0x7F, 10-bit: up to 0x3FF, as set in init).
+ * @param[out] p_data       Buffer for the received bytes; at least
+ *                          length elements.
+ * @param[in]  length       Number of bytes, 1 to 65535.
+ *
+ * @return Same codes as hal_i2c_write(). On an error, the content of
+ *         p_data is undefined.
+ */
+hal_i2c_status_t hal_i2c_read(hal_i2c_channel_t channel, uint16_t target_addr,
+                              uint_least8_t * p_data, uint16_t length);
+
 #endif /* HAL_I2C_H */
 
 /*** end of file ***/
