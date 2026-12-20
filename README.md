@@ -89,6 +89,8 @@ and keep the CCS project in step.
 - Deviations from BARR-C / MISRA: docs/deviations.md
 - Vendor files (device/, startup_cm.c) are not reformatted.
   Changes made to them: docs/vendor_changes.md
+- Doxygen: public functions are documented in the .h (the contract); the
+  .c only says "See <module>.h.". Static functions are documented in the .c.
 
 ## Enforcement
 

@@ -21,15 +21,11 @@
 
 /* Public functions. */
 
-/**
- * @brief Initialize the module.
- *
- * @return None.
- */
+/* See module.h. */
 void module_init (void)
 {
 }
 
-/* Private functions. */
+/* Private functions (Doxygen comments go here: @brief, @param, @return). */
 
 /*** end of file ***/
