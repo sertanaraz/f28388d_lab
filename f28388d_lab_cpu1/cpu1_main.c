@@ -14,6 +14,7 @@
 /* TODO: test only; remove when the LCD driver is added. */
 #define TEST_I2C_ADDR 0x27U /* PCF8574 I2C expander of the 16x2 LCD. */
 #define TEST_DATA_LENGTH 10U
+#define TEST_READ_LENGTH 1U
 
 /**
  * @brief CPU1 entry point: initializes the device and runs the main loop.
@@ -28,6 +29,8 @@ int main (void)
     /* TODO: test only; remove when the LCD driver is added. */
     const uint_least8_t test_data[TEST_DATA_LENGTH] = {1U, 2U, 3U, 4U, 5U,
                                                        6U, 7U, 8U, 9U, 10U};
+    /* TODO: test only; remove when the LCD driver is added. */
+    uint_least8_t read_data[TEST_READ_LENGTH] = {0U};
 
     /* Clocks, flash wait states and peripheral clocks. */
     Device_init();
@@ -58,6 +61,14 @@ int main (void)
     /* TODO: test only; remove when the LCD driver is added. */
     channel_status = hal_i2c_write(HAL_I2C_0, TEST_I2C_ADDR, test_data,
                                    TEST_DATA_LENGTH);
+    if (HAL_I2C_OK != channel_status)
+    {
+        ESTOP0;
+    }
+
+    /* TODO: test only; remove when the LCD driver is added. */
+    channel_status =
+            hal_i2c_read(HAL_I2C_0, TEST_I2C_ADDR, read_data, TEST_READ_LENGTH);
     if (HAL_I2C_OK != channel_status)
     {
         ESTOP0;

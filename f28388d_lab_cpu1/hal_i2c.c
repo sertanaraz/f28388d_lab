@@ -28,7 +28,7 @@
 /* TODO: replace with a time-based timeout (CPU timer). */
 #define HAL_I2C_TIMEOUT_LOOPS 100000U
 
-/* Highest target address for each address mode */
+/* Highest target address for each address mode. */
 #define HAL_I2C_MAX_ADDR_7BITS_MODE 0x7FU
 #define HAL_I2C_MAX_ADDR_10BITS_MODE 0x3FFU
 
@@ -51,6 +51,13 @@ static void hal_i2c_recover(uint32_t base, hal_i2c_status_t error);
 static hal_i2c_status_t hal_i2c_wait_tx_space(uint32_t base);
 
 static hal_i2c_status_t hal_i2c_wait_stop(uint32_t base);
+
+static hal_i2c_status_t hal_i2c_check_transfer(hal_i2c_channel_t channel,
+                                               uint16_t target_addr,
+                                               uint16_t length,
+                                               uint32_t * p_base);
+
+static hal_i2c_status_t hal_i2c_wait_rx_data(uint32_t base);
 
 /* Public functions. */
 
@@ -104,6 +111,7 @@ hal_i2c_status_t hal_i2c_init (hal_i2c_channel_t channel,
     return result;
 }
 
+/* See hal_i2c.h. */
 hal_i2c_status_t hal_i2c_write (hal_i2c_channel_t channel, uint16_t target_addr,
                                 const uint_least8_t * p_data, uint16_t length)
 {
@@ -112,37 +120,13 @@ hal_i2c_status_t hal_i2c_write (hal_i2c_channel_t channel, uint16_t target_addr,
     uint16_t index = 0U;
     bool started = false;
 
-    if ((NULL == p_data) || (0U == length) ||
-        ((uint32_t)channel >= HAL_I2C_C28X_COUNT))
+    if (NULL == p_data)
     {
         result = HAL_I2C_ERR_PARAM;
     }
-
-    /* The channel is valid from here on: g_base and g_addr_mode can be
-     * indexed with it. */
-    if (HAL_I2C_OK == result)
+    else
     {
-        uint16_t max_addr = HAL_I2C_MAX_ADDR_7BITS_MODE;
-
-        base = g_base[channel];
-
-        if (HAL_I2C_ADDR_10BIT == g_addr_mode[channel])
-        {
-            max_addr = HAL_I2C_MAX_ADDR_10BITS_MODE;
-        }
-
-        if (target_addr > max_addr)
-        {
-            result = HAL_I2C_ERR_PARAM;
-        }
-    }
-
-    if (HAL_I2C_OK == result)
-    {
-        if ((I2C_isBusBusy(base)) || (I2C_getStopConditionStatus(base)))
-        {
-            result = HAL_I2C_ERR_BUSY;
-        }
+        result = hal_i2c_check_transfer(channel, target_addr, length, &base);
     }
 
     if (HAL_I2C_OK == result)
@@ -167,6 +151,63 @@ hal_i2c_status_t hal_i2c_write (hal_i2c_channel_t channel, uint16_t target_addr,
         if (HAL_I2C_OK == result)
         {
             I2C_putData(base, (uint16_t)(p_data[index] & 0xFFU));
+            index++;
+        }
+    }
+
+    if (HAL_I2C_OK == result)
+    {
+        result = hal_i2c_wait_stop(base);
+    }
+
+    if ((started) && (HAL_I2C_OK != result))
+    {
+        hal_i2c_recover(base, result);
+    }
+
+    return result;
+}
+
+/* See hal_i2c.h. */
+hal_i2c_status_t hal_i2c_read (hal_i2c_channel_t channel, uint16_t target_addr,
+                               uint_least8_t * p_data, uint16_t length)
+{
+    hal_i2c_status_t result = HAL_I2C_OK;
+    uint32_t base = 0U;
+    uint16_t index = 0U;
+    bool started = false;
+
+    if (NULL == p_data)
+    {
+        result = HAL_I2C_ERR_PARAM;
+    }
+    else
+    {
+        result = hal_i2c_check_transfer(channel, target_addr, length, &base);
+    }
+
+    if (HAL_I2C_OK == result)
+    {
+        /* A STOP sent by an earlier recovery leaves the STOP flag set;
+         * clear it so that wait_stop() sees only this transfer's STOP. */
+        I2C_clearStatus(base, I2C_STS_STOP_CONDITION | I2C_STS_NO_ACK |
+                                      I2C_STS_ARB_LOST);
+        I2C_setTargetAddress(base, target_addr);
+        I2C_setDataCount(base, length);
+        I2C_setConfig(base, I2C_CONTROLLER_RECEIVE_MODE);
+        I2C_sendStartCondition(base);
+        /* In this mode STP means: send STOP when the count reaches 0. */
+        I2C_sendStopCondition(base);
+        started = true;
+    }
+
+    while ((HAL_I2C_OK == result) && (index < length))
+    {
+        result = hal_i2c_wait_rx_data(base);
+
+        if (HAL_I2C_OK == result)
+        {
+            p_data[index] = (uint_least8_t)(I2C_getData(base) & 0xFFU);
             index++;
         }
     }
@@ -263,7 +304,7 @@ static hal_i2c_status_t hal_i2c_wait_tx_space (uint32_t base)
         result = hal_i2c_get_error(base);
         if (HAL_I2C_OK == result)
         {
-            if (I2C_FIFO_TX16 != I2C_getTxFIFOStatus(base))
+            if (I2C_FIFO_TXFULL != I2C_getTxFIFOStatus(base))
             {
                 has_space = true;
             }
@@ -308,6 +349,108 @@ static hal_i2c_status_t hal_i2c_wait_stop (uint32_t base)
             {
                 stopped = true;
                 I2C_clearStatus(base, I2C_STS_STOP_CONDITION);
+            }
+            else
+            {
+                loops++;
+
+                if (loops >= HAL_I2C_TIMEOUT_LOOPS)
+                {
+                    result = HAL_I2C_ERR_TIMEOUT;
+                }
+            }
+        }
+    }
+
+    return result;
+}
+
+/**
+ * @brief Check that a controller transfer can start: valid channel and
+ *        length, target address within the channel's address mode, and
+ *        a free bus. Nothing is written to the hardware.
+ *
+ * @param[in]  channel      I2C channel.
+ * @param[in]  target_addr  Target address (right-aligned).
+ * @param[in]  length       Number of bytes (must not be 0).
+ * @param[out] p_base       Receives the module base address on success;
+ *                          not written on failure.
+ *
+ * @return HAL_I2C_OK if the transfer can start; HAL_I2C_ERR_PARAM for an
+ *         invalid parameter; HAL_I2C_ERR_BUSY if the bus is in use.
+ */
+static hal_i2c_status_t hal_i2c_check_transfer (hal_i2c_channel_t channel,
+                                                uint16_t target_addr,
+                                                uint16_t length,
+                                                uint32_t * p_base)
+{
+    hal_i2c_status_t result = HAL_I2C_OK;
+    uint32_t base = 0U;
+
+    if ((NULL == p_base) || (0U == length) ||
+        ((uint32_t)channel >= HAL_I2C_C28X_COUNT))
+    {
+        result = HAL_I2C_ERR_PARAM;
+    }
+
+    /* The channel is valid from here on: g_base and g_addr_mode can be
+     * indexed with it. */
+    if (HAL_I2C_OK == result)
+    {
+        uint16_t max_addr = HAL_I2C_MAX_ADDR_7BITS_MODE;
+
+        base = g_base[channel];
+
+        if (HAL_I2C_ADDR_10BIT == g_addr_mode[channel])
+        {
+            max_addr = HAL_I2C_MAX_ADDR_10BITS_MODE;
+        }
+
+        if (target_addr > max_addr)
+        {
+            result = HAL_I2C_ERR_PARAM;
+        }
+    }
+
+    if (HAL_I2C_OK == result)
+    {
+        if ((I2C_isBusBusy(base)) || (I2C_getStopConditionStatus(base)))
+        {
+            result = HAL_I2C_ERR_BUSY;
+        }
+    }
+
+    if (HAL_I2C_OK == result)
+    {
+        *p_base = base;
+    }
+
+    return result;
+}
+
+/**
+ * @brief Wait until the RX FIFO holds at least one received byte.
+ *
+ * @param[in] base  I2C module base address (from g_base).
+ *
+ * @return HAL_I2C_OK when a byte is available; HAL_I2C_ERR_NACK or
+ *         HAL_I2C_ERR_ARB_LOST if a bus error occurs while waiting;
+ *         HAL_I2C_ERR_TIMEOUT after HAL_I2C_TIMEOUT_LOOPS checks.
+ */
+static hal_i2c_status_t hal_i2c_wait_rx_data (uint32_t base)
+{
+    hal_i2c_status_t result = HAL_I2C_OK;
+    uint32_t loops = 0U;
+    bool has_data = false;
+
+    while ((HAL_I2C_OK == result) && (!has_data))
+    {
+        result = hal_i2c_get_error(base);
+        if (HAL_I2C_OK == result)
+        {
+            if (I2C_FIFO_RXEMPTY != I2C_getRxFIFOStatus(base))
+            {
+                has_data = true;
             }
             else
             {
