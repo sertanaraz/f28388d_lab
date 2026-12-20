@@ -1,0 +1,3 @@
+[submodule "external/emb-hal"]
+	path = external/emb-hal
+	url = https://github.com/sertanaraz/emb-hal.git
