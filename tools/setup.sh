@@ -18,6 +18,14 @@ git config core.hooksPath tools/git-hooks
 echo "  core.autocrlf  = $(git config --get core.autocrlf)"
 echo "  core.hooksPath = $(git config --get core.hooksPath)"
 
+echo "== Submodules =="
+if git submodule update --init --recursive; then
+    echo "  OK       submodules checked out"
+else
+    echo "  FAILED   git submodule update"
+    ok=0
+fi
+
 echo "== Required tools =="
 for tool in cmake ninja clang-format cppcheck python; do
     if version="$("${tool}" --version 2> /dev/null)" && [ -n "${version}" ]; then

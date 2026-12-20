@@ -13,6 +13,7 @@ Code follows BARR-C:2018 and MISRA C. MISRA wins when the two conflict.
 | CMakeLists.txt     | Top-level CMake file (settings shared by all cores)  |
 | CMakePresets.json  | Build presets: cpu1, cpu2, cm                        |
 | cmake/             | CMake toolchain files (TI C2000, TI ARM)             |
+| external/emb-hal/  | Git submodule: hardware abstraction layer (emb-hal)  |
 | templates/         | module.h / module.c templates (BARR-C App. B, C)     |
 | tools/             | Setup, build and check scripts, git hooks            |
 | docs/              | Deviations and vendor file changes                   |
@@ -35,13 +36,17 @@ elsewhere, set TI_C2000_ROOT and TI_ARM_ROOT to the compiler folders.
 
 ## Setup on a new PC
 
-1. Clone the repository to any folder. Avoid spaces and non-ASCII
-   characters in the path (example: C:/projects/f28388d_lab).
+1. Clone the repository with its submodules into any folder. Avoid
+   spaces and non-ASCII characters in the path. Example, in C:/projects:
+
+       git clone --recurse-submodules https://github.com/sertanaraz/f28388d_lab.git
+
+   A plain "git clone" leaves external/emb-hal empty; step 2 fixes that.
 2. REQUIRED: in Git Bash, from the repository root, run:
 
        tools/setup.sh
 
-   It sets the Git options, enables the pre-commit hook, checks the
+   It sets the Git options, gets the submodules, enables the hook, checks the
    tools and runs a self-test. It must end with "Setup complete."
 3. CCS: open the repository folder as the workspace, then
    File -> Import -> CCS Projects and select the three project folders.
@@ -76,6 +81,8 @@ and keep the CCS project in step.
 - Every commit runs the pre-commit hook: build of all three cores, tab/CR,
   clang-format and Cppcheck. Emergency bypass only: git commit --no-verify
 - New module: copy templates/module.h and templates/module.c, then rename.
+- After git pull, run git submodule update (updates external/emb-hal).
+- Never edit external/emb-hal here: change the emb-hal repository.
 
 ## Rules and exceptions
 
