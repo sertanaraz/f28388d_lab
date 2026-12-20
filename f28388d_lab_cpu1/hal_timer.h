@@ -130,6 +130,21 @@ hal_timer_status_t hal_timer_elapsed(hal_timer_channel_t channel,
  */
 hal_timer_status_t hal_timer_delay(hal_timer_channel_t channel, uint32_t delay);
 
+/**
+ * @brief Get the tick length of a channel, as set in hal_timer_init().
+ *        Lets other modules convert microseconds to ticks.
+ *
+ * @param[in]  channel    Initialized timer channel.
+ * @param[out] p_tick_us  Receives the tick length in microseconds; not
+ *                        written on failure.
+ *
+ * @return HAL_TIMER_OK on success; HAL_TIMER_ERR_PARAM for an invalid
+ *         channel or a NULL pointer; HAL_TIMER_ERR_NOT_INIT if the channel
+ *         was not initialized.
+ */
+hal_timer_status_t hal_timer_get_tick_us(hal_timer_channel_t channel,
+                                         uint32_t * p_tick_us);
+
 #endif /* HAL_TIMER_H */
 
 /*** end of file ***/

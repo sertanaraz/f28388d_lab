@@ -48,6 +48,9 @@ static const uint32_t g_timer_base[HAL_TIMER_C28X_COUNT] = {
 
 static bool g_timer_initialized[HAL_TIMER_C28X_COUNT] = {false, false, false};
 
+/* Tick length of each channel, set by hal_timer_init(). */
+static uint32_t g_timer_tick_us[HAL_TIMER_C28X_COUNT] = {0, 0, 0};
+
 /* Private function prototypes (static). */
 
 /* Public functions. */
@@ -106,6 +109,7 @@ hal_timer_status_t hal_timer_init (hal_timer_channel_t channel,
         CPUTimer_startTimer(base);
 
         g_timer_initialized[channel] = true;
+        g_timer_tick_us[channel] = p_config->tick_us;
     }
 
     return result;
@@ -187,6 +191,32 @@ hal_timer_status_t hal_timer_delay (hal_timer_channel_t channel, uint32_t delay)
         if ((HAL_TIMER_OK == result) && (elapsed > delay))
         {
             done = true;
+        }
+    }
+
+    return result;
+}
+
+/* See hal_timer.h. */
+hal_timer_status_t hal_timer_get_tick_us (hal_timer_channel_t channel,
+                                          uint32_t * p_tick_us)
+{
+    hal_timer_status_t result = HAL_TIMER_OK;
+
+    if ((NULL == p_tick_us) || ((uint32_t)channel >= HAL_TIMER_C28X_COUNT))
+    {
+        result = HAL_TIMER_ERR_PARAM;
+    }
+
+    if (HAL_TIMER_OK == result)
+    {
+        if (g_timer_initialized[channel])
+        {
+            *p_tick_us = g_timer_tick_us[channel];
+        }
+        else
+        {
+            result = HAL_TIMER_ERR_NOT_INIT;
         }
     }
 
