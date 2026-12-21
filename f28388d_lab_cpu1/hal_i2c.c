@@ -116,6 +116,19 @@ hal_i2c_status_t hal_i2c_init (hal_i2c_channel_t channel,
         }
     }
 
+    /* The timer channel must already work: this also checks that the
+     * timer was initialized before the I2C channel. */
+    if (HAL_I2C_OK == result)
+    {
+        const hal_timer_status_t timer_status =
+                hal_timer_get_tick_us(p_config->timer_channel, &tick_us);
+
+        if (HAL_TIMER_OK != timer_status)
+        {
+            result = HAL_I2C_ERR_PARAM;
+        }
+    }
+
     /* Round up, so the wait is never shorter than timeout_us. */
     if (HAL_I2C_OK == result)
     {
