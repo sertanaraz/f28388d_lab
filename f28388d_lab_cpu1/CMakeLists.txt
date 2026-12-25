@@ -25,8 +25,9 @@ target_compile_definitions(${TARGET} PRIVATE CPU1)
 target_compile_options(${TARGET} PRIVATE --diag_suppress=10063)
 
 # Linker options (CCS: C2000 Linker).
+# No heap: MISRA C:2025 Dir 4.12. The build checks the .map for malloc/free.
 target_link_options(${TARGET} PRIVATE
-    --heap_size=0x200
+    --heap_size=0
     --stack_size=0x100
     --warn_sections
     --reread_libs
