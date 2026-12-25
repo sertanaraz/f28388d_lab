@@ -73,8 +73,9 @@ jobs:
           echo "${TI_C2000_SHA256}  ${dl}/c2000.bin" | sha256sum -c -
           echo "${TI_ARM_SHA256}  ${dl}/arm.bin" | sha256sum -c -
           chmod +x "${dl}/c2000.bin" "${dl}/arm.bin"
-          "${dl}/c2000.bin" --mode unattended --prefix "${HOME}/ti/ti-cgt-c2000_${TI_C2000_VERSION}"
-          "${dl}/arm.bin" --mode unattended --prefix "${HOME}/ti/ti-cgt-arm_${TI_ARM_VERSION}"
+          # The installers create ti-cgt-<target>_<version> under --prefix.
+          "${dl}/c2000.bin" --mode unattended --prefix "${HOME}/ti"
+          "${dl}/arm.bin" --mode unattended --prefix "${HOME}/ti"
           rm -rf "${dl}"
 
       # Find the compilers wherever the installers put them, check that they
@@ -94,7 +95,8 @@ jobs:
           armcl_rev="$("${armcl}" --compiler_revision)"
           echo "cl2000: ${cl2000} (${c2000_rev})"
           echo "armcl:  ${armcl} (${armcl_rev})"
-          if [ "${c2000_rev}" != "${TI_C2000_VERSION}" ] || [ "${armcl_rev}" != "${TI_ARM_VERSION}" ]; then
+          # --compiler_revision prints the version without ".LTS" (22.6.3).
+          if [ "${c2000_rev}" != "${TI_C2000_VERSION%.LTS}" ] || [ "${armcl_rev}" != "${TI_ARM_VERSION%.LTS}" ]; then
             echo "FAIL: unexpected TI compiler version"
             exit 1
           fi
