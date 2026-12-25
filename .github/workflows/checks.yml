@@ -12,6 +12,16 @@ jobs:
     env:
       CPPCHECK_VERSION: "2.16.0"
       CLANG_FORMAT_VERSION: "19.1.7"
+      # TI compilers: the same versions as CCS 12.8.1 on the development PC.
+      # SHA-256 values from the TI download pages:
+      #   https://www.ti.com/tool/download/C2000-CGT/22.6.3.LTS
+      #   https://www.ti.com/tool/download/ARM-CGT/20.2.7.LTS
+      TI_C2000_VERSION: "22.6.3.LTS"
+      TI_C2000_URL: "https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-xqxJ05PLfM/22.6.3.LTS/ti_cgt_c2000_22.6.3.LTS_linux-x64_installer.bin"
+      TI_C2000_SHA256: "f6651fe21573c5649571cac34cc0719f010b43e6bd64045cdf157dce631667e5"
+      TI_ARM_VERSION: "20.2.7.LTS"
+      TI_ARM_URL: "https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-sDOoXkUcde/20.2.7.LTS/ti_cgt_tms470_20.2.7.LTS_linux-x64_installer.bin"
+      TI_ARM_SHA256: "697bc381ed00c52d7be19d67f1cdf651a3068ec7c38404edd696ee7f801fb3e8"
     steps:
       - name: Check out
         uses: actions/checkout@v6
@@ -43,6 +53,56 @@ jobs:
       - name: Add Cppcheck to PATH
         run: echo "${HOME}/cppcheck/bin" >> "${GITHUB_PATH}"
 
+      - name: Cache TI compilers
+        id: cache-ti
+        uses: actions/cache@v5
+        with:
+          path: ~/ti
+          key: ti-cgt-c2000-${{ env.TI_C2000_VERSION }}-arm-${{ env.TI_ARM_VERSION }}-ubuntu-24.04
+
+      # Downloaded from TI on each cache miss, never stored in the repository.
+      # The SHA-256 check stops the job if a file is not the published one.
+      - name: Install TI compilers
+        if: steps.cache-ti.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          dl="${HOME}/ti-installers"
+          mkdir -p "${dl}"
+          curl -sSL --fail -o "${dl}/c2000.bin" "${TI_C2000_URL}"
+          curl -sSL --fail -o "${dl}/arm.bin" "${TI_ARM_URL}"
+          echo "${TI_C2000_SHA256}  ${dl}/c2000.bin" | sha256sum -c -
+          echo "${TI_ARM_SHA256}  ${dl}/arm.bin" | sha256sum -c -
+          chmod +x "${dl}/c2000.bin" "${dl}/arm.bin"
+          # The installers create ti-cgt-<target>_<version> under --prefix.
+          "${dl}/c2000.bin" --mode unattended --prefix "${HOME}/ti"
+          "${dl}/arm.bin" --mode unattended --prefix "${HOME}/ti"
+          rm -rf "${dl}"
+
+      # Find the compilers wherever the installers put them, check that they
+      # are the expected versions (a TI Linux installer once installed the
+      # wrong compiler), and export the roots for the scripts.
+      - name: Set and check TI compiler paths
+        run: |
+          set -eu
+          cl2000="$(find "${HOME}/ti" -type f -path "*/bin/cl2000" | head -n 1)"
+          armcl="$(find "${HOME}/ti" -type f -path "*/bin/armcl" | head -n 1)"
+          if [ -z "${cl2000}" ] || [ -z "${armcl}" ]; then
+            echo "FAIL: cl2000 or armcl not found under ~/ti:"
+            find "${HOME}/ti" -maxdepth 3
+            exit 1
+          fi
+          c2000_rev="$("${cl2000}" --compiler_revision)"
+          armcl_rev="$("${armcl}" --compiler_revision)"
+          echo "cl2000: ${cl2000} (${c2000_rev})"
+          echo "armcl:  ${armcl} (${armcl_rev})"
+          # --compiler_revision prints the version without ".LTS" (22.6.3).
+          if [ "${c2000_rev}" != "${TI_C2000_VERSION%.LTS}" ] || [ "${armcl_rev}" != "${TI_ARM_VERSION%.LTS}" ]; then
+            echo "FAIL: unexpected TI compiler version"
+            exit 1
+          fi
+          echo "TI_C2000_ROOT=$(dirname "$(dirname "${cl2000}")")" >> "${GITHUB_ENV}"
+          echo "TI_ARM_ROOT=$(dirname "$(dirname "${armcl}")")" >> "${GITHUB_ENV}"
+
       - name: Show tool versions
         run: |
           clang-format --version
@@ -60,6 +120,13 @@ jobs:
       - name: clang-format check
         run: |
           git ls-files "*.c" "*.h" | grep -v "/device/" | grep -v "startup_cm[.]c$" | xargs clang-format --dry-run --Werror
+
+      # The committed predefined macro headers must match what the compilers
+      # really define with the options in tools/gen_cppcheck_predefined.sh.
+      - name: Cppcheck predefined macro headers are up to date
+        run: |
+          bash tools/gen_cppcheck_predefined.sh
+          git diff --exit-code -- tools/cppcheck_c28x_predefined.h tools/cppcheck_cm_predefined.h
 
       - name: Cppcheck + MISRA
         run: tools/run_cppcheck.sh
