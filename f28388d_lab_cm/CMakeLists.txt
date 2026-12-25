@@ -22,8 +22,9 @@ set_source_files_properties(startup_cm.c PROPERTIES
     COMPILE_OPTIONS "--relaxed_ansi")
 
 # Linker options (CCS: Arm Linker).
+# No heap: MISRA C:2025 Dir 4.12. The build checks the .map for malloc/free.
 target_link_options(${TARGET} PRIVATE
-    --heap_size=1024
+    --heap_size=0
     --stack_size=512
     --warn_sections
     --reread_libs

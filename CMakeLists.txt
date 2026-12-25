@@ -15,13 +15,16 @@ if(NOT CORE MATCHES "^(cpu1|cpu2|cm)$")
         "CORE must be cpu1, cpu2 or cm. Use a preset: cmake --preset cpu1")
 endif()
 
-# Settings shared by all cores; the same as the CCS projects.
+# Settings shared by all cores.
+# CMake is the only build; CCS only loads and debugs the .out files.
 #   --c99, --strict_ansi: BARR-C 1.1
+#   --diag_error=994: MISRA C:2025 Rule 17.4 (Mandatory).
+#   Rule 17.3 needs no option: in C99 an undeclared function is error #20.
 add_compile_options(
     "$<$<COMPILE_LANGUAGE:C>:--c99>"
     "$<$<COMPILE_LANGUAGE:C>:--strict_ansi>"
     -Ooff
-    --diag_warning=225
+    --diag_error=994
     --diag_wrap=off
     --display_error_number
     --gen_func_subsections=on
