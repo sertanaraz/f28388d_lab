@@ -37,8 +37,9 @@ int main (void)
     uint_least8_t read_data[TEST_READ_LENGTH] = {0U};
 
     hal_timer_status_t timer_status;
-    const hal_timer_config_t time_base = {.mode = HAL_TIMER_MODE_FREE_RUN,
-                                          .tick_us = 1U};
+
+    uint32_t start = 0U;
+    uint32_t elapsed = 0U;
 
     /* Clocks, flash wait states and peripheral clocks. */
     Device_init();
@@ -46,14 +47,26 @@ int main (void)
     board_init();
 
     /* Time base: CPU Timer 1, 1 us ticks. */
-    timer_status = hal_timer_init(HAL_TIMER_1, &time_base);
+    timer_status = hal_timer_init_free_run(HAL_TIMER_1);
+    if (HAL_TIMER_OK != timer_status)
+    {
+        ESTOP0;
+    }
+
+    timer_status = hal_timer_now(HAL_TIMER_1, &start);
     if (HAL_TIMER_OK != timer_status)
     {
         ESTOP0;
     }
 
     /* TODO: test only; remove when the LCD driver is added. */
-    timer_status = hal_timer_delay(HAL_TIMER_1, 1000U); /* 1 ms */
+    timer_status = hal_timer_delay(HAL_TIMER_1, 200000U); /* 200 ms */
+    if (HAL_TIMER_OK != timer_status)
+    {
+        ESTOP0;
+    }
+
+    timer_status = hal_timer_elapsed(HAL_TIMER_1, start, &elapsed);
     if (HAL_TIMER_OK != timer_status)
     {
         ESTOP0;

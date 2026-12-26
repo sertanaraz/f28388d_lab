@@ -52,13 +52,14 @@ typedef struct
     hal_i2c_addr_mode_t addr_mode;     /**< 7-bit or 10-bit target address. */
     uint32_t bitrate_hz;               /**< SCL frequency in Hz, 1 to 400000. */
     hal_timer_channel_t timer_channel; /**< Timer channel for timeouts; it
-                                            must be initialized first and not
+                                            must be started first with
+                                            hal_timer_init_free_run() and not
                                             be re-initialized while this I2C
                                             channel is in use. */
     uint32_t timeout_us;               /**< Longest wait for each step of a
                                             transfer (room in the TX FIFO, a
                                             received byte, the STOP), in
-                                            microseconds; 1 or more. */
+                                            microseconds; 1 to 2^32 - 2. */
 } hal_i2c_config_t;
 
 /* Public function prototypes. */

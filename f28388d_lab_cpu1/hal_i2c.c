@@ -29,8 +29,8 @@
 #define HAL_I2C_MAX_ADDR_7BITS_MODE 0x7FU
 #define HAL_I2C_MAX_ADDR_10BITS_MODE 0x3FFU
 
-/* Longest timeout in ticks: hal_timer elapsed values must exceed it. */
-#define HAL_I2C_MAX_TIMEOUT_TICKS 0xFFFFFFFEU
+/* Longest timeout in microseconds: hal_timer elapsed values must exceed it. */
+#define HAL_I2C_MAX_TIMEOUT_US (0xFFFFFFFEUL)
 
 /* Base address of each channel, indexed by hal_i2c_channel_t. */
 static const uint32_t g_i2c_base[HAL_I2C_C28X_COUNT] = {I2CA_BASE, I2CB_BASE};
@@ -42,7 +42,7 @@ typedef struct
 {
     hal_i2c_addr_mode_t addr_mode;
     hal_timer_channel_t timer_channel;
-    uint32_t timeout_ticks; /* timeout_us converted to timer ticks */
+    uint32_t timeout_us; /* Timeout of one wait, in microseconds. */
 } hal_i2c_state_t;
 
 /* Private data (file-scope variables use the g_<module>_ prefix). */
@@ -89,8 +89,7 @@ hal_i2c_status_t hal_i2c_init (hal_i2c_channel_t channel,
 {
     hal_i2c_status_t result = HAL_I2C_OK;
     I2C_AddressMode addr_mode = I2C_ADDR_MODE_7BITS;
-    uint32_t tick_us = 0U;
-    uint32_t timeout_ticks = 0U;
+    uint32_t timer_now = 0U; /* Only read to check that the timer works. */
 
     /* NULL first: the checks after it dereference p_config. */
     if ((NULL == p_config) || (0U == p_config->bitrate_hz) ||
@@ -98,7 +97,8 @@ hal_i2c_status_t hal_i2c_init (hal_i2c_channel_t channel,
         ((uint32_t)channel >= HAL_I2C_C28X_COUNT) ||
         ((HAL_I2C_ADDR_10BIT != p_config->addr_mode) &&
          (HAL_I2C_ADDR_7BIT != p_config->addr_mode)) ||
-        (0U == p_config->timeout_us))
+        (0U == p_config->timeout_us) ||
+        (HAL_I2C_MAX_TIMEOUT_US < p_config->timeout_us))
     {
         result = HAL_I2C_ERR_PARAM;
     }
@@ -108,38 +108,9 @@ hal_i2c_status_t hal_i2c_init (hal_i2c_channel_t channel,
     if (HAL_I2C_OK == result)
     {
         const hal_timer_status_t timer_status =
-                hal_timer_get_tick_us(p_config->timer_channel, &tick_us);
+                hal_timer_now(p_config->timer_channel, &timer_now);
 
         if (HAL_TIMER_OK != timer_status)
-        {
-            result = HAL_I2C_ERR_PARAM;
-        }
-    }
-
-    /* The timer channel must already work: this also checks that the
-     * timer was initialized before the I2C channel. */
-    if (HAL_I2C_OK == result)
-    {
-        const hal_timer_status_t timer_status =
-                hal_timer_get_tick_us(p_config->timer_channel, &tick_us);
-
-        if (HAL_TIMER_OK != timer_status)
-        {
-            result = HAL_I2C_ERR_PARAM;
-        }
-    }
-
-    /* Round up, so the wait is never shorter than timeout_us. */
-    if (HAL_I2C_OK == result)
-    {
-        timeout_ticks = p_config->timeout_us / tick_us;
-
-        if (0U != (p_config->timeout_us % tick_us))
-        {
-            timeout_ticks++;
-        }
-
-        if (timeout_ticks > HAL_I2C_MAX_TIMEOUT_TICKS)
         {
             result = HAL_I2C_ERR_PARAM;
         }
@@ -174,7 +145,7 @@ hal_i2c_status_t hal_i2c_init (hal_i2c_channel_t channel,
 
         g_i2c_state[channel].addr_mode = p_config->addr_mode;
         g_i2c_state[channel].timer_channel = p_config->timer_channel;
-        g_i2c_state[channel].timeout_ticks = timeout_ticks;
+        g_i2c_state[channel].timeout_us = p_config->timeout_us;
     }
 
     return result;
@@ -682,7 +653,7 @@ static hal_i2c_status_t hal_i2c_wait_ready (uint32_t base,
  * @brief Read the timer at the start of a wait.
  *
  * @param[in]  p_state  Channel settings (from g_i2c_state); not NULL.
- * @param[out] p_start  Receives the start time in timer ticks; not NULL.
+ * @param[out] p_start  Receives the start time in microseconds; not NULL.
  *
  * @return HAL_I2C_OK on success; HAL_I2C_ERR_TIMEOUT if the timer cannot be
  *         read. hal_i2c_init() checked the timer channel, so that should not
@@ -711,7 +682,7 @@ static hal_i2c_status_t hal_i2c_time_start (const hal_i2c_state_t * p_state,
  * @param[in] p_state  Channel settings (from g_i2c_state); not NULL.
  * @param[in] start    Value from hal_i2c_time_start().
  *
- * @return true if more than timeout_ticks have passed, or if the timer
+ * @return true if more than timeout_us have passed, or if the timer
  *         cannot be read (time cannot be measured, so the wait is failed
  *         on the safe side); false otherwise.
  */
@@ -723,7 +694,7 @@ static bool hal_i2c_time_is_up (const hal_i2c_state_t * p_state, uint32_t start)
     const hal_timer_status_t timer_result =
             hal_timer_elapsed(p_state->timer_channel, start, &elapsed);
 
-    if ((HAL_TIMER_OK != timer_result) || (elapsed > p_state->timeout_ticks))
+    if ((HAL_TIMER_OK != timer_result) || (elapsed > p_state->timeout_us))
     {
         is_up = true;
     }

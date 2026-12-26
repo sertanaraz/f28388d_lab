@@ -1,8 +1,7 @@
 /** @file hal_timer.h
  *
- * @brief Timer interface: tick counters (free-running or periodic) for time
- *        measurement, delays and system ticks.
- *
+ * @brief Timer interface: microsecond counters (free-running, later periodic)
+ *         for time measurement, delays and system ticks.
  * @par
  * COPYRIGHT NOTICE: (c) 2026 Sertan Araz.  All rights reserved.
  */
@@ -32,60 +31,42 @@ typedef enum
 typedef enum
 {
     HAL_TIMER_OK = 0,
-    HAL_TIMER_ERR_PARAM = 1,      /**< Invalid channel, NULL pointer or an
-                                        invalid value (for example
-                                        tick_us = 0 or an unknown mode). */
-    HAL_TIMER_ERR_NOT_INIT = 2,   /**< The channel was not initialized. */
-    HAL_TIMER_ERR_UNSUPPORTED = 3 /**< The port does not support the
+    HAL_TIMER_ERR_PARAM = 1,       /**< Invalid channel, NULL pointer or a
+                                         value out of range (for example a
+                                         delay above the limit). */
+    HAL_TIMER_ERR_NOT_INIT = 2,    /**< The channel was not initialized. */
+    HAL_TIMER_ERR_UNSUPPORTED = 3, /**< The port does not support the
                                         requested mode or setting. */
 } hal_timer_status_t;
-
-/** @brief How a channel counts. */
-typedef enum
-{
-    HAL_TIMER_MODE_FREE_RUN = 0, /**< Hardware counter, no interrupt; short
-                                      ticks (port limit), for time
-                                      measurement and short delays. */
-    HAL_TIMER_MODE_PERIODIC = 1  /**< One interrupt per tick, a software
-                                      counter counts them; long ticks
-                                      (for example 1 ms), for a system tick. */
-} hal_timer_mode_t;
-
-/** @brief Channel settings passed to hal_timer_init(). */
-typedef struct
-{
-    hal_timer_mode_t mode; /**< Free-running or periodic. */
-    uint32_t tick_us;      /**< Length of one tick in microseconds: the
-                                counter step (FREE_RUN) or the interrupt
-                                period (PERIODIC). 1 or more; the upper
-                                limit depends on the port and the mode. */
-} hal_timer_config_t;
 
 /* Public function prototypes (Doxygen comments go here, not in the .c). */
 
 /**
- * @brief Start a channel as a tick counter, counting up from 0, in the
- *        mode set in p_config.
+ * @brief Start a channel as a free-running microsecond counter, counting up
+ *        from 0 with a resolution of 1 us.
  *
- * The counter wraps to 0 after 2^32 ticks (with tick_us = 1: about
- * 71.6 minutes). Calling this again restarts the counter, so every user
- * of the channel sees a jump; initialize each channel once at startup.
+ * The counter wraps to 0 after 2^32 us (about 71.6 minutes). Calling this
+ * again restarts the counter, so every user of the channel sees a jump;
+ * initialize each channel once at startup.
  *
- * @param[in] channel   Timer channel.
- * @param[in] p_config  Mode and tick length.
+ * @param[in] channel  Timer channel.
  *
- * @return HAL_TIMER_OK on success; HAL_TIMER_ERR_PARAM if a parameter is
- *         invalid; HAL_TIMER_ERR_UNSUPPORTED if the port does not support
- *         the mode or tick length. On an error the hardware is not touched.
+ * @return HAL_TIMER_OK on success; HAL_TIMER_ERR_PARAM for an invalid
+ *         channel; HAL_TIMER_ERR_UNSUPPORTED if the port cannot make a 1 us
+ *         tick. On an error the hardware is not touched.
  */
-hal_timer_status_t hal_timer_init(hal_timer_channel_t channel,
-                                  const hal_timer_config_t * p_config);
+hal_timer_status_t hal_timer_init_free_run(hal_timer_channel_t channel);
 
 /**
- * @brief Read the current counter value of a channel, in ticks.
+ * @brief Read the current counter value of a channel, as a timestamp in
+ *        microseconds.
+ *
+ * Use it only as the start of an interval: pass it to hal_timer_elapsed()
+ * to get a duration. Do not compare timestamps directly (see
+ * hal_timer_elapsed()).
  *
  * @param[in]  channel  Initialized timer channel.
- * @param[out] p_now    Receives the counter value; not written on failure.
+ * @param[out] p_now    Receives the timestamp; not written on failure.
  *
  * @return HAL_TIMER_OK on success; HAL_TIMER_ERR_PARAM for an invalid
  *         channel or a NULL pointer; HAL_TIMER_ERR_NOT_INIT if the channel
@@ -94,18 +75,20 @@ hal_timer_status_t hal_timer_init(hal_timer_channel_t channel,
 hal_timer_status_t hal_timer_now(hal_timer_channel_t channel, uint32_t * p_now);
 
 /**
- * @brief Get the ticks elapsed since an earlier hal_timer_now() value.
+ * @brief Get the time elapsed since an earlier hal_timer_now() value, in
+ *        microseconds.
  *
  * Computed as (now - start) in unsigned 32-bit arithmetic, so the result
  * stays correct across a counter wrap, as long as the interval is shorter
- * than 2^32 ticks.
+ * than 2^32 us (about 71.6 minutes). The resolution is 1 us.
  *
  * Always compare durations, not timestamps: (now >= start + n) breaks at
  * the wrap, (elapsed >= n) does not.
  *
  * @param[in]  channel    Initialized timer channel (the one start came from).
  * @param[in]  start      Value returned by hal_timer_now() earlier.
- * @param[out] p_elapsed  Receives the elapsed ticks; not written on failure.
+ * @param[out] p_elapsed  Receives the elapsed time in microseconds; not
+ *                        written on failure.
  *
  * @return Same codes as hal_timer_now().
  */
@@ -113,37 +96,21 @@ hal_timer_status_t hal_timer_elapsed(hal_timer_channel_t channel,
                                      uint32_t start, uint32_t * p_elapsed);
 
 /**
- * @brief Wait (busy loop) for at least the given number of ticks.
+ * @brief Wait (busy loop) for at least the given number of microseconds.
  *
- * Blocks the caller; interrupts still run. The wait can be up to one tick
- * longer than requested, because the current tick is already partly over
- * when the wait starts. In HAL_TIMER_MODE_PERIODIC the counter advances
- * only while interrupts are enabled: do not call this with interrupts
- * disabled (for example inside an interrupt handler).
+ * Blocks the caller; interrupts still run. The wait can be up to 1 us
+ * longer than requested, because the current microsecond is already partly
+ * over when the wait starts.
  *
  * @param[in] channel  Initialized timer channel.
- * @param[in] delay    Ticks to wait, at most 2^32 - 2.
+ * @param[in] delay    Microseconds to wait, at most 2^32 - 2 (about
+ *                     71.6 minutes).
  *
  * @return HAL_TIMER_OK after the wait; HAL_TIMER_ERR_PARAM for an invalid
  *         channel or a delay above the limit; HAL_TIMER_ERR_NOT_INIT if the
  *         channel was not initialized (no wait).
  */
 hal_timer_status_t hal_timer_delay(hal_timer_channel_t channel, uint32_t delay);
-
-/**
- * @brief Get the tick length of a channel, as set in hal_timer_init().
- *        Lets other modules convert microseconds to ticks.
- *
- * @param[in]  channel    Initialized timer channel.
- * @param[out] p_tick_us  Receives the tick length in microseconds; not
- *                        written on failure.
- *
- * @return HAL_TIMER_OK on success; HAL_TIMER_ERR_PARAM for an invalid
- *         channel or a NULL pointer; HAL_TIMER_ERR_NOT_INIT if the channel
- *         was not initialized.
- */
-hal_timer_status_t hal_timer_get_tick_us(hal_timer_channel_t channel,
-                                         uint32_t * p_tick_us);
 
 #endif /* HAL_TIMER_H */
 
