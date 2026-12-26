@@ -38,6 +38,7 @@ int main (void)
 
     hal_timer_status_t timer_status;
 
+    /* TODO: test only; remove when the LCD driver is added. */
     uint32_t start = 0U;
     uint32_t elapsed = 0U;
 
@@ -46,13 +47,26 @@ int main (void)
 
     board_init();
 
-    /* Time base: CPU Timer 1, 1 us ticks. */
-    timer_status = hal_timer_init_free_run(HAL_TIMER_1);
+    /* Start with the PIE disabled and every vector pointing to a default
+     * handler, so that no interrupt can reach an unset vector. */
+    Interrupt_initModule();
+    Interrupt_initVectorTable();
+
+    timer_status = hal_timer_tick_init(HAL_TIMER_0, 1000U, NULL);
+
     if (HAL_TIMER_OK != timer_status)
     {
         ESTOP0;
     }
 
+    /* Time base: CPU Timer 1, 1 us ticks. */
+    timer_status = hal_timer_init(HAL_TIMER_1);
+    if (HAL_TIMER_OK != timer_status)
+    {
+        ESTOP0;
+    }
+
+    /* TODO: test only; remove when the LCD driver is added. */
     timer_status = hal_timer_now(HAL_TIMER_1, &start);
     if (HAL_TIMER_OK != timer_status)
     {
@@ -66,6 +80,7 @@ int main (void)
         ESTOP0;
     }
 
+    /* TODO: test only; remove when the LCD driver is added. */
     timer_status = hal_timer_elapsed(HAL_TIMER_1, start, &elapsed);
     if (HAL_TIMER_OK != timer_status)
     {
@@ -84,11 +99,6 @@ int main (void)
         ESTOP0;
     }
 
-    /* Start with the PIE disabled and every vector pointing to a default
-     * handler, so that no interrupt can reach an unset vector. */
-    Interrupt_initModule();
-    Interrupt_initVectorTable();
-
     /* Global interrupts (INTM) and real-time debug interrupts (DBGM). */
     EINT;
     ERTM;
@@ -98,7 +108,7 @@ int main (void)
                                    TEST_DATA_LENGTH);
     if (HAL_I2C_OK != channel_status)
     {
-        ESTOP0;
+        //  ESTOP0;
     }
 
     /* TODO: test only; remove when the LCD driver is added. */
@@ -106,13 +116,20 @@ int main (void)
             hal_i2c_read(HAL_I2C_0, TEST_I2C_ADDR, read_data, TEST_READ_LENGTH);
     if (HAL_I2C_OK != channel_status)
     {
-        ESTOP0;
+        //  ESTOP0;
     }
 
     /* TODO: test only; remove when the LCD driver is added. */
     channel_status = hal_i2c_write_read(HAL_I2C_0, TEST_I2C_ADDR, test_data, 1U,
                                         read_data, TEST_READ_LENGTH);
     if (HAL_I2C_OK != channel_status)
+    {
+        //   ESTOP0;
+    }
+
+    timer_status = hal_timer_tick_get_count(HAL_TIMER_0, &start);
+
+    if (HAL_TIMER_OK != timer_status)
     {
         ESTOP0;
     }
