@@ -17,10 +17,6 @@
 #define TEST_DATA_LENGTH 10U
 #define TEST_READ_LENGTH 1U
 
-volatile uint32_t second_counter = 0U;
-
-static void my_timer_callback(hal_timer_channel_t channel);
-
 /**
  * @brief CPU1 entry point: initializes the device and runs the main loop.
  *
@@ -56,7 +52,7 @@ int main (void)
     Interrupt_initModule();
     Interrupt_initVectorTable();
 
-    timer_status = hal_timer_tick_init(HAL_TIMER_0, 1000U, &my_timer_callback);
+    timer_status = hal_timer_tick_init(HAL_TIMER_0, 1000U, NULL);
 
     if (HAL_TIMER_OK != timer_status)
     {
@@ -131,23 +127,17 @@ int main (void)
         //   ESTOP0;
     }
 
+    timer_status = hal_timer_tick_get_count(HAL_TIMER_0, &start);
+
+    if (HAL_TIMER_OK != timer_status)
+    {
+        ESTOP0;
+    }
+
     for (;;)
     {
         /* Main loop: nothing to do yet. */
     }
 }
 
-static void my_timer_callback (hal_timer_channel_t channel)
-{
-    static uint32_t counter = 0U;
-    if (1000U <= counter)
-    {
-        second_counter++;
-        counter = 0;
-    }
-    else
-    {
-        counter++;
-    }
-}
 /*** end of file ***/
