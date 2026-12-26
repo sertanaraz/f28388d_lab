@@ -1,7 +1,7 @@
 /** @file hal_timer.c
  *
  * @brief C28x port of hal_timer: CPU Timer 0, 1 and 2 as free-running
- *        tick counters.
+ *        microsecond counters.
  *
  * Channel mapping on this port: HAL_TIMER_0..2 = CPU Timer 0..2 of this CPU
  * (CPU1 and CPU2 each have their own).
@@ -27,16 +27,25 @@
 #define HAL_TIMER_C28X_COUNT 3U
 
 /* SYSCLK in MHz: timer input clocks per microsecond. */
-#define HAL_TIMER_SYSCLK_MHZ (DEVICE_SYSCLK_FREQ / 1000000U)
+#define HAL_TIMER_SYSCLK_MHZ (DEVICE_SYSCLK_FREQ / 1000000UL)
 
-/* Highest tick_us: the 16-bit prescaler divides by at most 65536. */
-#define HAL_TIMER_MAX_TICK_US (65536U / HAL_TIMER_SYSCLK_MHZ)
+/* Compile-time checks. */
+
+/* The 1 us tick needs a whole number of SYSCLK cycles per microsecond. */
+#if ((DEVICE_SYSCLK_FREQ % 1000000UL) != 0UL)
+#error "hal_timer: SYSCLK must be an integer number of MHz"
+#endif
+
+/* The prescaler register holds SYSCLK_MHZ - 1 in 16 bits. */
+#if (HAL_TIMER_SYSCLK_MHZ < 1UL) || (HAL_TIMER_SYSCLK_MHZ > 65536UL)
+#error "hal_timer: SYSCLK_MHZ - 1 must fit the 16-bit prescaler"
+#endif
 
 /* Period of the free-running counter: the full 32-bit range. */
-#define HAL_TIMER_PERIOD 0xFFFFFFFFU
+#define HAL_TIMER_PERIOD 0xFFFFFFFFUL
 
 /* Longest delay: elapsed must be able to exceed it. */
-#define HAL_TIMER_MAX_DELAY (HAL_TIMER_PERIOD - 1U)
+#define HAL_TIMER_MAX_DELAY (HAL_TIMER_PERIOD - 1UL)
 
 /* Base address of each channel, indexed by hal_timer_channel_t. */
 static const uint32_t g_timer_base[HAL_TIMER_C28X_COUNT] = {
@@ -48,52 +57,27 @@ static const uint32_t g_timer_base[HAL_TIMER_C28X_COUNT] = {
 
 static bool g_timer_initialized[HAL_TIMER_C28X_COUNT] = {false, false, false};
 
-/* Tick length of each channel, set by hal_timer_init(). */
-static uint32_t g_timer_tick_us[HAL_TIMER_C28X_COUNT] = {0, 0, 0};
-
 /* Private function prototypes (static). */
 
 /* Public functions. */
 
 /* See hal_timer.h. */
-hal_timer_status_t hal_timer_init (hal_timer_channel_t channel,
-                                   const hal_timer_config_t * p_config)
+hal_timer_status_t hal_timer_init_free_run (hal_timer_channel_t channel)
 {
     hal_timer_status_t result = HAL_TIMER_OK;
 
-    /* NULL first: the checks after it dereference p_config. */
-    if ((NULL == p_config) || ((uint32_t)channel >= HAL_TIMER_C28X_COUNT) ||
-        (0U == p_config->tick_us) ||
-        ((HAL_TIMER_MODE_FREE_RUN != p_config->mode) &&
-         (HAL_TIMER_MODE_PERIODIC != p_config->mode)))
+    /* Validate the channel before it is used as an index. */
+    if ((uint32_t)channel >= HAL_TIMER_C28X_COUNT)
     {
         result = HAL_TIMER_ERR_PARAM;
     }
-
-    if (HAL_TIMER_OK == result)
-    {
-        if (HAL_TIMER_MODE_PERIODIC == p_config->mode)
-        {
-            /* TODO: periodic mode (PRD period, interrupt, software
-             * counter). */
-            result = HAL_TIMER_ERR_UNSUPPORTED;
-        }
-        else if (p_config->tick_us > HAL_TIMER_MAX_TICK_US)
-        {
-            /* The 16-bit prescaler cannot divide that much. */
-            result = HAL_TIMER_ERR_UNSUPPORTED;
-        }
-        else
-        {
-            /* Free-running mode with a supported tick length. */
-        }
-    }
-
-    if (HAL_TIMER_OK == result)
+    else
     {
         const uint32_t base = g_timer_base[channel];
-        const uint16_t prescaler =
-                (uint16_t)((HAL_TIMER_SYSCLK_MHZ * p_config->tick_us) - 1U);
+
+        /* 1 us tick: the prescaler counts SYSCLK_MHZ cycles. The cast is safe:
+         * the #if checks at the top of this file keep the value in 16 bits. */
+        const uint16_t prescaler = (uint16_t)(HAL_TIMER_SYSCLK_MHZ - 1UL);
 
         /* TODO: CPU Timer 2 can select another clock source
          * (CPUTimer_selectClockSource); SYSCLK,
@@ -109,7 +93,6 @@ hal_timer_status_t hal_timer_init (hal_timer_channel_t channel,
         CPUTimer_startTimer(base);
 
         g_timer_initialized[channel] = true;
-        g_timer_tick_us[channel] = p_config->tick_us;
     }
 
     return result;
@@ -186,37 +169,11 @@ hal_timer_status_t hal_timer_delay (hal_timer_channel_t channel, uint32_t delay)
     {
         result = hal_timer_elapsed(channel, start, &elapsed);
 
-        /* '>' and not '>=': start was taken somewhere inside a tick, so
-         * delay + 1 tick edges are needed for at least delay full ticks. */
+        /* start was taken somewhere inside a microsecond, so delay + 1 counter
+         * steps are needed for at least delay full microseconds. */
         if ((HAL_TIMER_OK == result) && (elapsed > delay))
         {
             done = true;
-        }
-    }
-
-    return result;
-}
-
-/* See hal_timer.h. */
-hal_timer_status_t hal_timer_get_tick_us (hal_timer_channel_t channel,
-                                          uint32_t * p_tick_us)
-{
-    hal_timer_status_t result = HAL_TIMER_OK;
-
-    if ((NULL == p_tick_us) || ((uint32_t)channel >= HAL_TIMER_C28X_COUNT))
-    {
-        result = HAL_TIMER_ERR_PARAM;
-    }
-
-    if (HAL_TIMER_OK == result)
-    {
-        if (g_timer_initialized[channel])
-        {
-            *p_tick_us = g_timer_tick_us[channel];
-        }
-        else
-        {
-            result = HAL_TIMER_ERR_NOT_INIT;
         }
     }
 
