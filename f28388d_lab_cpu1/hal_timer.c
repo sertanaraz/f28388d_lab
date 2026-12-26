@@ -88,7 +88,7 @@ static volatile uint32_t g_timer_counters[HAL_TIMER_C28X_COUNT] = {0U, 0U, 0U};
 
 static inline void hal_timer_tick_run_callback(hal_timer_channel_t channel);
 
-static __interrupt void hal_timer_cpu0_isr(void);
+static __interrupt void hal_timer_cputimer0_isr(void);
 
 static __interrupt void hal_timer_cputimer1_isr(void);
 
@@ -164,7 +164,7 @@ hal_timer_status_t hal_timer_tick_init (hal_timer_channel_t channel,
                 [HAL_TIMER_1] = INT_TIMER1,
                 [HAL_TIMER_2] = INT_TIMER2};
         void (*const timer_isr[HAL_TIMER_C28X_COUNT])(void) = {
-                [HAL_TIMER_0] = &hal_timer_cpu0_isr,
+                [HAL_TIMER_0] = &hal_timer_cputimer0_isr,
                 [HAL_TIMER_1] = &hal_timer_cputimer1_isr,
                 [HAL_TIMER_2] = &hal_timer_cputimer2_isr};
 
@@ -345,7 +345,7 @@ static inline void hal_timer_tick_run_callback (hal_timer_channel_t channel)
  * @brief CPU Timer 0 interrupt (PIE group 1): count one period of tick
  *        channel HAL_TIMER_0, call its callback, then acknowledge the group.
  */
-static __interrupt void hal_timer_cpu0_isr (void)
+static __interrupt void hal_timer_cputimer0_isr (void)
 {
     g_timer_counters[HAL_TIMER_0]++;
     hal_timer_tick_run_callback(HAL_TIMER_0);
