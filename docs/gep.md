@@ -5,6 +5,9 @@ current compliance (MISRA Compliance:2020, sections 3 and 5). Guideline
 numbers and categories are from MISRA C:2025 Appendix A. The guideline
 titles are not copied; see the MISRA document.
 
+MISRA and MISRA C are registered trademarks of The MISRA Consortium
+Limited. This document does not reproduce guideline text.
+
 ## Methods
 
 | Code | Method |
