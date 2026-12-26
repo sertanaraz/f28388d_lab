@@ -64,7 +64,9 @@ typedef enum
 
 /* Base address of each channel, indexed by hal_timer_channel_t. */
 static const uint32_t g_timer_base[HAL_TIMER_C28X_COUNT] = {
-        CPUTIMER0_BASE, CPUTIMER1_BASE, CPUTIMER2_BASE};
+        [HAL_TIMER_0] = CPUTIMER0_BASE,
+        [HAL_TIMER_1] = CPUTIMER1_BASE,
+        [HAL_TIMER_2] = CPUTIMER2_BASE};
 
 static hal_timer_mode_t g_timer_mode[HAL_TIMER_C28X_COUNT] = {
         [HAL_TIMER_0] = HAL_TIMER_MODE_NONE,
@@ -88,9 +90,9 @@ static inline void hal_timer_tick_run_callback(hal_timer_channel_t channel);
 
 static __interrupt void hal_timer_cpu0_isr(void);
 
-static __interrupt void hal_timer_cpu1_isr(void);
+static __interrupt void hal_timer_cputimer1_isr(void);
 
-static __interrupt void hal_timer_cpu2_isr(void);
+static __interrupt void hal_timer_cputimer2_isr(void);
 
 /* Public functions. */
 
@@ -99,7 +101,9 @@ hal_timer_status_t hal_timer_init (hal_timer_channel_t channel)
 {
     hal_timer_status_t result = HAL_TIMER_OK;
 
-    /* Validate the channel before it is used as an index. */
+    /* Validate the channel before it is used as an index. The cast turns a
+     * negative value (the enum type is int) into a large one, so one test
+     * rejects both negative and too large channels. */
     if ((uint32_t)channel >= HAL_TIMER_C28X_COUNT)
     {
         result = HAL_TIMER_ERR_PARAM;
@@ -139,6 +143,7 @@ hal_timer_status_t hal_timer_tick_init (hal_timer_channel_t channel,
 {
     hal_timer_status_t result = HAL_TIMER_OK;
 
+    /* Channel cast: see hal_timer_init(). */
     if (((uint32_t)channel >= HAL_TIMER_C28X_COUNT) || (0U == period_us))
     {
         result = HAL_TIMER_ERR_PARAM;
@@ -160,8 +165,8 @@ hal_timer_status_t hal_timer_tick_init (hal_timer_channel_t channel,
                 [HAL_TIMER_2] = INT_TIMER2};
         void (*const timer_isr[HAL_TIMER_C28X_COUNT])(void) = {
                 [HAL_TIMER_0] = &hal_timer_cpu0_isr,
-                [HAL_TIMER_1] = &hal_timer_cpu1_isr,
-                [HAL_TIMER_2] = &hal_timer_cpu2_isr};
+                [HAL_TIMER_1] = &hal_timer_cputimer1_isr,
+                [HAL_TIMER_2] = &hal_timer_cputimer2_isr};
 
         g_timer_counters[channel] = 0U;
         /* Before the interrupt is enabled: the ISR only reads it. Same type
@@ -192,6 +197,7 @@ hal_timer_status_t hal_timer_now (hal_timer_channel_t channel, uint32_t * p_now)
 {
     hal_timer_status_t result = HAL_TIMER_OK;
 
+    /* Channel cast: see hal_timer_init(). */
     if ((NULL == p_now) || ((uint32_t)channel >= HAL_TIMER_C28X_COUNT))
     {
         result = HAL_TIMER_ERR_PARAM;
@@ -281,6 +287,7 @@ hal_timer_status_t hal_timer_tick_get_count (hal_timer_channel_t channel,
 {
     hal_timer_status_t result = HAL_TIMER_OK;
 
+    /* Channel cast: see hal_timer_init(). */
     if ((NULL == p_count) || ((uint32_t)channel >= HAL_TIMER_C28X_COUNT))
     {
         result = HAL_TIMER_ERR_PARAM;
@@ -334,6 +341,10 @@ static inline void hal_timer_tick_run_callback (hal_timer_channel_t channel)
     }
 }
 
+/**
+ * @brief CPU Timer 0 interrupt (PIE group 1): count one period of tick
+ *        channel HAL_TIMER_0, call its callback, then acknowledge the group.
+ */
 static __interrupt void hal_timer_cpu0_isr (void)
 {
     g_timer_counters[HAL_TIMER_0]++;
@@ -342,14 +353,22 @@ static __interrupt void hal_timer_cpu0_isr (void)
     Interrupt_clearACKGroup(INTERRUPT_ACK_GROUP1);
 }
 
-static __interrupt void hal_timer_cpu1_isr (void)
+/**
+ * @brief CPU Timer 1 interrupt (INT13): count one period of tick channel
+ *        HAL_TIMER_1 and call its callback.
+ */
+static __interrupt void hal_timer_cputimer1_isr (void)
 {
     g_timer_counters[HAL_TIMER_1]++;
     hal_timer_tick_run_callback(HAL_TIMER_1);
     /* INT13 is not routed through the PIE: no acknowledge needed. */
 }
 
-static __interrupt void hal_timer_cpu2_isr (void)
+/**
+ * @brief CPU Timer 2 interrupt (INT14): count one period of tick channel
+ *        HAL_TIMER_2 and call its callback.
+ */
+static __interrupt void hal_timer_cputimer2_isr (void)
 {
     g_timer_counters[HAL_TIMER_2]++;
     hal_timer_tick_run_callback(HAL_TIMER_2);
