@@ -101,9 +101,11 @@ hal_timer_status_t hal_timer_init (hal_timer_channel_t channel)
 {
     hal_timer_status_t result = HAL_TIMER_OK;
 
-    /* Validate the channel before it is used as an index. The cast turns a
-     * negative value (the enum type is int) into a large one, so one test
-     * rejects both negative and too large channels. */
+    /* Validate the channel before it is used as an index. The underlying
+     * type of the enum is chosen by the compiler (unsigned int on C28x,
+     * unsigned char on CM, see docs/implementation_defined.md). The cast
+     * gives one unsigned comparison for any of them, so a negative or too
+     * large value is rejected by a single test. */
     if ((uint32_t)channel >= HAL_TIMER_C28X_COUNT)
     {
         result = HAL_TIMER_ERR_PARAM;
