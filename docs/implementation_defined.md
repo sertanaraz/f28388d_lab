@@ -116,7 +116,7 @@ reserved spelling (`__interrupt`, `__asm`).
 
 | Extension | Where | Why | How it is checked |
 |-----------|-------|-----|-------------------|
-| `__interrupt` | hal_timer.c (C28x ISRs); vendor ethernet.h | The compiler saves and restores the full context and returns with IRET | Board test of the tick channels |
+| `__interrupt` | emb-hal port/f2838x_c28x/hal_timer_f2838x_c28x.c (C28x ISRs); vendor ethernet.h | The compiler saves and restores the full context and returns with IRET | Board test of the tick channels |
 | `__asm` | vendor device.c, sysctl.h; EINT, ERTM, ESTOP0, EALLOW, EDIS macros | No C equivalent for these instructions | See section 7 |
 | `#pragma` (RETAIN, DATA_SECTION, CODE_SECTION) | vendor code only (none in our code yet) | Placement of code and data | Listed here when our code starts using one |
 | Intrinsics (`__disable_interrupts`, `__enable_interrupts`, `__byte`) | vendor code | Single-instruction operations | Vendor code |
@@ -140,7 +140,8 @@ be read correctly.
 - Cppcheck 2.16 MISRA addon: assigning an element of an array of function
   pointers to a variable of the same type is reported as Rule 11.1. A
   minimal test (2026-12-26) showed this is a false positive. Suppressed
-  inline in hal_timer.c, with the reason.
+  inline in emb-hal port/f2838x_c28x/hal_timer_f2838x_c28x.c, with the
+  reason.
 - Cppcheck does not support `__has_include` in C mode. The generated
   predefined headers define it as 1 (reason in the header). Without it no
   file was analysed.
