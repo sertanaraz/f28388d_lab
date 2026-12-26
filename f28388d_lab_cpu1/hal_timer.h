@@ -1,7 +1,8 @@
 /** @file hal_timer.h
  *
  * @brief Timer interface: microsecond counters (free-running, later periodic)
- *         for time measurement, delays and system ticks.
+ *        for time measurement, delays and system ticks.
+ *
  * @par
  * COPYRIGHT NOTICE: (c) 2026 Sertan Araz.  All rights reserved.
  */

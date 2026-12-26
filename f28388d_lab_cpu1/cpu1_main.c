@@ -38,6 +38,7 @@ int main (void)
 
     hal_timer_status_t timer_status;
 
+    /* TODO: test only; remove when the LCD driver is added. */
     uint32_t start = 0U;
     uint32_t elapsed = 0U;
 
@@ -53,6 +54,7 @@ int main (void)
         ESTOP0;
     }
 
+    /* TODO: test only; remove when the LCD driver is added. */
     timer_status = hal_timer_now(HAL_TIMER_1, &start);
     if (HAL_TIMER_OK != timer_status)
     {
@@ -66,6 +68,7 @@ int main (void)
         ESTOP0;
     }
 
+    /* TODO: test only; remove when the LCD driver is added. */
     timer_status = hal_timer_elapsed(HAL_TIMER_1, start, &elapsed);
     if (HAL_TIMER_OK != timer_status)
     {
