@@ -16,7 +16,7 @@ Code follows BARR-C:2018 and MISRA C. MISRA wins when the two conflict.
 | external/emb-hal/  | Git submodule: hardware abstraction layer (emb-hal)  |
 | templates/         | module.h / module.c templates (BARR-C App. B, C)     |
 | tools/             | Setup, build and check scripts, git hooks            |
-| docs/              | Deviations and vendor file changes                   |
+| docs/              | Coding rules, MISRA plan, deviations, other notes    |
 | .clang-format      | Formatting rules for our own code                    |
 
 ## Required tools (versions in use)
@@ -68,10 +68,10 @@ The official build is CMake. Each core has its own build folder
 
 To build all three cores: tools/build_all.sh
 
-The program is `build/<core>/f28388d_lab_<core>/f28388d_lab_<core>.out`;
-load it with CCS for debugging. The CCS projects build the same program,
-but CMake is the reference: change build settings in CMakeLists.txt first
-and keep the CCS project in step.
+The program is `build/<core>/f28388d_lab_<core>/f28388d_lab_<core>.out`.
+CMake is the only build. CCS is used only to load and debug these .out
+files (through a target configuration); build settings live in the
+CMakeLists.txt files only.
 
 ## Daily use
 
@@ -86,18 +86,24 @@ and keep the CCS project in step.
 
 ## Rules and exceptions
 
-- Deviations from BARR-C / MISRA: docs/deviations.md
-- Vendor files (device/, startup_cm.c) are not reformatted.
-  Changes made to them: docs/vendor_changes.md
-- Doxygen: public functions are documented in the .h (the contract); the
-  .c only says "See <module>.h.". Static functions are documented in the .c.
+| Document | Content |
+|----------|---------|
+| docs/coding_rules.md | Project coding rules (adds to BARR-C and MISRA) |
+| docs/gep.md | MISRA guideline enforcement plan: how each rule is checked |
+| docs/deviations.md | Accepted deviations from BARR-C / MISRA |
+| docs/implementation_defined.md | Compiler behaviour, extensions, assembly (Dir 1.1, 1.2, 4.2) |
+| docs/abbreviations.md | Abbreviations used in names and comments |
+| docs/vendor_changes.md | Changes made to C2000Ware files |
+
+Vendor files (device/, startup_cm.c) are not reformatted and are not
+analysed.
 
 ## Enforcement
 
 - main is protected on GitHub: no direct pushes, no force pushes, no deletion.
 - Every change goes through a pull request from a separate branch.
 - A pull request can be merged only when the CI workflow (checks) passes.
-  CI runs the format and static analysis checks; it does not build yet
-  (the TI compilers are not installed on the CI server).
+  CI installs the TI compilers and runs the format and static analysis
+  checks; it does not build yet.
 - The pre-commit hook runs the build and the same checks locally before
   each commit.
