@@ -17,6 +17,10 @@
 #define TEST_DATA_LENGTH 10U
 #define TEST_READ_LENGTH 1U
 
+volatile uint32_t second_counter = 0U;
+
+static void my_timer_callback(hal_timer_channel_t channel);
+
 /**
  * @brief CPU1 entry point: initializes the device and runs the main loop.
  *
@@ -47,8 +51,20 @@ int main (void)
 
     board_init();
 
+    /* Start with the PIE disabled and every vector pointing to a default
+     * handler, so that no interrupt can reach an unset vector. */
+    Interrupt_initModule();
+    Interrupt_initVectorTable();
+
+    timer_status = hal_timer_tick_init(HAL_TIMER_0, 1000U, &my_timer_callback);
+
+    if (HAL_TIMER_OK != timer_status)
+    {
+        ESTOP0;
+    }
+
     /* Time base: CPU Timer 1, 1 us ticks. */
-    timer_status = hal_timer_init_free_run(HAL_TIMER_1);
+    timer_status = hal_timer_init(HAL_TIMER_1);
     if (HAL_TIMER_OK != timer_status)
     {
         ESTOP0;
@@ -87,11 +103,6 @@ int main (void)
         ESTOP0;
     }
 
-    /* Start with the PIE disabled and every vector pointing to a default
-     * handler, so that no interrupt can reach an unset vector. */
-    Interrupt_initModule();
-    Interrupt_initVectorTable();
-
     /* Global interrupts (INTM) and real-time debug interrupts (DBGM). */
     EINT;
     ERTM;
@@ -101,7 +112,7 @@ int main (void)
                                    TEST_DATA_LENGTH);
     if (HAL_I2C_OK != channel_status)
     {
-        ESTOP0;
+        //  ESTOP0;
     }
 
     /* TODO: test only; remove when the LCD driver is added. */
@@ -109,7 +120,7 @@ int main (void)
             hal_i2c_read(HAL_I2C_0, TEST_I2C_ADDR, read_data, TEST_READ_LENGTH);
     if (HAL_I2C_OK != channel_status)
     {
-        ESTOP0;
+        //  ESTOP0;
     }
 
     /* TODO: test only; remove when the LCD driver is added. */
@@ -117,7 +128,7 @@ int main (void)
                                         read_data, TEST_READ_LENGTH);
     if (HAL_I2C_OK != channel_status)
     {
-        ESTOP0;
+        //   ESTOP0;
     }
 
     for (;;)
@@ -126,4 +137,17 @@ int main (void)
     }
 }
 
+static void my_timer_callback (hal_timer_channel_t channel)
+{
+    static uint32_t counter = 0U;
+    if (1000U <= counter)
+    {
+        second_counter++;
+        counter = 0;
+    }
+    else
+    {
+        counter++;
+    }
+}
 /*** end of file ***/
