@@ -7,7 +7,6 @@ add_executable(${TARGET}
     cpu1_main.c
     hal_i2c.c
     board.c
-    hal_timer.c
     device/device.c
     device/f2838x_codestartbranch.asm
 )
@@ -37,8 +36,10 @@ target_link_options(${TARGET} PRIVATE
     --search_path=${TI_C2000_ROOT}/lib
 )
 
-# Linker command file, driverlib (project copy) and the C runtime library.
+# Linker command file, the emb-hal port, driverlib (project copy) and the
+# C runtime library.
 target_link_libraries(${TARGET} PRIVATE
+    hal_f2838x_c28x
     ${CMAKE_CURRENT_SOURCE_DIR}/2838x_FLASH_lnk_cpu1.cmd
     ${CMAKE_CURRENT_SOURCE_DIR}/device/driverlib/ccs/Debug/driverlib.lib
     ${TI_C2000_ROOT}/lib/libc.a

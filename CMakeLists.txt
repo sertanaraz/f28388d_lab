@@ -31,4 +31,8 @@ add_compile_options(
 )
 add_compile_definitions(DEBUG _FLASH)
 
+# emb-hal (git submodule): HAL interface and ports. Each core links the
+# port it needs; emb-hal itself compiles nothing.
+add_subdirectory(external/emb-hal)
+
 add_subdirectory(f28388d_lab_${CORE})
